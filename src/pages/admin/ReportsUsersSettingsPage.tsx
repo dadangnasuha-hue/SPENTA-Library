@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, FileSpreadsheet, Printer, Save } from 'lucide-react';
+import { Download, FileSpreadsheet, Printer, Save, Trash2, UserPlus } from 'lucide-react';
 import { ROLE_META, isBootstrapAdminEmail } from '../../constants/library';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { saveLibrarySettings } from '../../services/loans/loanService';
-import { updateUserRole } from '../../services/members/memberService';
+import {
+  createUserInvite,
+  deleteUserInvite,
+  updateUserInvite,
+  updateUserRole,
+} from '../../services/members/memberService';
 import type {
+  AccountStatus,
   BookRecord,
   LibrarySettings,
   LoanRecord,
   MemberRecord,
+  UserInviteRecord,
   UserProfile,
   UserRole,
 } from '../../types/library';
@@ -24,6 +31,7 @@ interface ReportsUsersSettingsPageProps {
   members: MemberRecord[];
   loans: LoanRecord[];
   users: UserProfile[];
+  invites: UserInviteRecord[];
   settings: LibrarySettings;
   onRefresh: () => Promise<void>;
 }
@@ -36,6 +44,7 @@ export function ReportsUsersSettingsPage({
   members,
   loans,
   users,
+  invites,
   settings,
   onRefresh,
 }: ReportsUsersSettingsPageProps) {
@@ -46,6 +55,9 @@ export function ReportsUsersSettingsPage({
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [formSettings, setFormSettings] = useState<LibrarySettings>(settings);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const [inviteRole, setInviteRole] = useState<UserRole>('petugas');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -68,13 +80,180 @@ export function ReportsUsersSettingsPage({
   }, [loans, loanStatusFilter, dateFrom, dateTo]);
 
   if (mode === 'users') {
+    const registeredEmails = new Set(users.map((u) => u.email.toLowerCase()));
+
+    const handleAddInvite = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!inviteEmail.trim()) return;
+      setSaving(true);
+      try {
+        await createUserInvite({
+          email: inviteEmail,
+          displayName: inviteName,
+          role: inviteRole,
+          status: 'active',
+        });
+        setInviteEmail('');
+        setInviteName('');
+        setInviteRole('petugas');
+        await onRefresh();
+        showToast('Email berhasil ditambahkan ke daftar pra-registrasi.', 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Gagal menambahkan pra-registrasi.', 'error');
+      } finally {
+        setSaving(false);
+      }
+    };
+
     return (
       <div className="space-y-6">
         <SectionHeader
           title="Manajemen User & Role RBAC"
-          description="Atur hak akses akun Google yang telah terdaftar pada SPENTA LIBRARY DIGITAL."
+          description="Pra-daftarkan email Google beserta role sebelum user login, atau kelola akun yang sudah terdaftar."
         />
-        <TableShell>
+
+        <SurfaceCard className="p-5 sm:p-6">
+          <h3 className="text-sm font-semibold text-[#122D52] dark:text-white flex items-center gap-2 mb-1">
+            <UserPlus className="h-4 w-4 text-[#F28C28]" /> Pra-Registrasi Akun Baru
+          </h3>
+          <p className="text-xs text-[#64748B] dark:text-slate-400 mb-4">
+            Saat pemilik email masuk pertama kali dengan Akun Google, role yang ditentukan di sini akan langsung diterapkan otomatis.
+          </p>
+          <form onSubmit={handleAddInvite} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-4">
+              <Label>Email Google *</Label>
+              <Input
+                type="email"
+                value={inviteEmail}
+                onChange={(e) => setInviteEmail(e.target.value)}
+                placeholder="nama@gmail.com"
+                required
+              />
+            </div>
+            <div className="md:col-span-3">
+              <Label>Nama Lengkap (Opsional)</Label>
+              <Input
+                value={inviteName}
+                onChange={(e) => setInviteName(e.target.value)}
+                placeholder="Nama user"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <Label>Role RBAC *</Label>
+              <Select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as UserRole)}>
+                {ALL_ROLES.map((r) => (
+                  <option key={r} value={r}>{ROLE_META[r].label}</option>
+                ))}
+              </Select>
+            </div>
+            <div className="md:col-span-2">
+              <Button type="submit" variant="solidAccent" disabled={saving} className="w-full">
+                {saving ? 'Menyimpan...' : 'Tambahkan'}
+              </Button>
+            </div>
+          </form>
+        </SurfaceCard>
+
+        {invites.length > 0 && (
+          <div className="space-y-3">
+            <h3 className="text-sm font-semibold text-[#122D52] dark:text-white">
+              Daftar Pra-Registrasi ({invites.length})
+            </h3>
+            <TableShell>
+              <table className="w-full text-sm">
+                <thead className={tableHeadClass}>
+                  <tr>
+                    <th className="text-left px-5 py-3.5">Email</th>
+                    <th className="text-left px-5 py-3.5">Role Pra-Registrasi</th>
+                    <th className="text-left px-5 py-3.5">Status</th>
+                    <th className="text-left px-5 py-3.5">Akun</th>
+                    <th className="text-right px-5 py-3.5">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EDF2F7] dark:divide-[#1F2D45]">
+                  {invites.map((inv) => {
+                    const alreadyJoined = registeredEmails.has(inv.email.toLowerCase());
+                    return (
+                      <tr key={inv.id} className={tableRowClass}>
+                        <td className="px-5 py-3.5">
+                          <p className="font-mono text-xs text-[#122D52] dark:text-white">{inv.email}</p>
+                          {inv.displayName ? (
+                            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-0.5">{inv.displayName}</p>
+                          ) : null}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <Select
+                            value={inv.role}
+                            onChange={async (e) => {
+                              try {
+                                await updateUserInvite(inv.id, e.target.value as UserRole, inv.status);
+                                await onRefresh();
+                                showToast(`Role pra-registrasi ${inv.email} diperbarui.`, 'success');
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : 'Gagal memperbarui pra-registrasi.', 'error');
+                              }
+                            }}
+                            className="h-9 text-xs max-w-[200px]"
+                          >
+                            {ALL_ROLES.map((r) => (
+                              <option key={r} value={r}>{ROLE_META[r].label}</option>
+                            ))}
+                          </Select>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <Select
+                            value={inv.status}
+                            onChange={async (e) => {
+                              try {
+                                await updateUserInvite(inv.id, inv.role, e.target.value as AccountStatus);
+                                await onRefresh();
+                                showToast(`Status pra-registrasi ${inv.email} diperbarui.`, 'success');
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : 'Gagal memperbarui status.', 'error');
+                              }
+                            }}
+                            className="h-9 text-xs max-w-[130px]"
+                          >
+                            <option value="active">Aktif</option>
+                            <option value="inactive">Nonaktif</option>
+                          </Select>
+                        </td>
+                        <td className="px-5 py-3.5 text-xs">
+                          <span className={alreadyJoined ? 'text-[#12805C] dark:text-[#4ade80] font-semibold' : 'text-[#B85A08] dark:text-[#FDBA74] font-medium'}>
+                            {alreadyJoined ? 'Sudah login' : 'Menunggu login'}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <button
+                            onClick={async () => {
+                              try {
+                                await deleteUserInvite(inv.id, inv.email);
+                                await onRefresh();
+                                showToast(`Pra-registrasi ${inv.email} dihapus.`, 'info');
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : 'Gagal menghapus pra-registrasi.', 'error');
+                              }
+                            }}
+                            className="h-8 w-8 inline-flex items-center justify-center rounded-lg hover:bg-[#FEF2F2] text-[#C92A37] cursor-pointer"
+                            aria-label={`Hapus pra-registrasi ${inv.email}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </TableShell>
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <h3 className="text-sm font-semibold text-[#122D52] dark:text-white">
+            Akun Terdaftar ({users.length})
+          </h3>
+          <TableShell>
           <table className="w-full text-sm">
             <thead className={tableHeadClass}>
               <tr>
@@ -144,6 +323,7 @@ export function ReportsUsersSettingsPage({
             </tbody>
           </table>
         </TableShell>
+        </div>
       </div>
     );
   }

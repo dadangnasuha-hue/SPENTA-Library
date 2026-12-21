@@ -20,6 +20,17 @@ export interface UserProfile {
   updatedAt?: unknown;
 }
 
+export interface UserInviteRecord {
+  id: string;
+  email: string;
+  displayName?: string;
+  role: UserRole;
+  status: AccountStatus;
+  invitedByUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface MemberRecord {
   id: string;
   memberCode: string;

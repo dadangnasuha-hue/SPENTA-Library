@@ -6,9 +6,10 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { isBootstrapAdminEmail } from '../../constants/library';
-import type { UserProfile, UserRole } from '../../types/library';
+import type { UserInviteRecord, UserProfile, UserRole } from '../../types/library';
 import { auth, db } from '../firebase/config';
 import { OperationType, handleFirestoreError } from '../firebase/errorHandler';
+import { emailToInviteId } from '../members/memberService';
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -44,6 +45,23 @@ export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile
     const isBootstrap =
       firebaseUser.emailVerified && isBootstrapAdminEmail(firebaseUser.email);
 
+    const normalizedEmail = firebaseUser.email?.trim().toLowerCase() || '';
+    let activeInvite: UserInviteRecord | null = null;
+    if (!isBootstrap && firebaseUser.emailVerified && normalizedEmail && normalizedEmail.length <= 128) {
+      try {
+        const inviteId = emailToInviteId(normalizedEmail);
+        const inviteSnap = await getDoc(doc(db, 'userInvites', inviteId));
+        if (inviteSnap.exists()) {
+          const inviteData = inviteSnap.data() as Omit<UserInviteRecord, 'id'>;
+          if (inviteData.email === normalizedEmail && inviteData.status === 'active') {
+            activeInvite = { id: inviteSnap.id, ...inviteData };
+          }
+        }
+      } catch {
+        // Non-blocking: fall back to standard role assignment if invite lookup fails
+      }
+    }
+
     if (snap.exists()) {
       const data = snap.data() as UserProfile;
       if (isBootstrap && (data.role !== 'super_admin' || data.status !== 'active')) {
@@ -63,16 +81,37 @@ export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile
           handleFirestoreError(error, OperationType.UPDATE, path);
         }
       }
+      if (activeInvite && data.role === 'siswa' && activeInvite.role !== 'siswa') {
+        try {
+          await updateDoc(ref, {
+            role: activeInvite.role,
+            status: activeInvite.status,
+            updatedAt: serverTimestamp(),
+          });
+          return {
+            ...data,
+            uid: firebaseUser.uid,
+            role: activeInvite.role,
+            status: activeInvite.status,
+          };
+        } catch {
+          // Keep existing profile if invite claim is denied
+        }
+      }
       return {
         ...data,
         uid: firebaseUser.uid,
       };
     }
 
-    const initialRole: UserRole = isBootstrap ? 'super_admin' : 'siswa';
+    const initialRole: UserRole = isBootstrap
+      ? 'super_admin'
+      : activeInvite
+        ? activeInvite.role
+        : 'siswa';
     const profilePayload = {
       uid: firebaseUser.uid,
-      displayName: (firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Pengguna').slice(0, 120),
+      displayName: (firebaseUser.displayName || activeInvite?.displayName || firebaseUser.email?.split('@')[0] || 'Pengguna').slice(0, 120),
       email: (firebaseUser.email || '').slice(0, 180),
       photoURL: (firebaseUser.photoURL || '').slice(0, 500),
       role: initialRole,

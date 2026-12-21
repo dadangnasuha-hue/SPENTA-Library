@@ -32,7 +32,7 @@ import {
   incrementEbookReadCount,
   toggleFavorite,
 } from './services/books/bookService';
-import { fetchAllUsers, fetchMembers } from './services/members/memberService';
+import { fetchAllUsers, fetchMembers, fetchUserInvites } from './services/members/memberService';
 import {
   fetchLibrarySettings,
   fetchLoans,
@@ -57,6 +57,7 @@ import type {
   PublicRoute,
   ReservationRecord,
   ReviewRecord,
+  UserInviteRecord,
   UserProfile,
 } from './types/library';
 
@@ -90,6 +91,7 @@ function SpentaApp() {
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [userInvites, setUserInvites] = useState<UserInviteRecord[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLogRecord[]>([]);
 
   const loadPublicData = useCallback(async () => {
@@ -138,8 +140,12 @@ function SpentaApp() {
       setActivityLogs(logs);
 
       if (profile?.role === 'super_admin') {
-        const usersList = await fetchAllUsers();
+        const [usersList, invitesList] = await Promise.all([
+          fetchAllUsers(),
+          fetchUserInvites(),
+        ]);
         setAllUsers(usersList);
+        setUserInvites(invitesList);
       }
     } catch (err) {
       console.error('Gagal memuat data admin:', err);
@@ -175,6 +181,7 @@ function SpentaApp() {
       setReviews([]);
       setNotifications([]);
       setAllUsers([]);
+      setUserInvites([]);
       setActivityLogs([]);
       setAuthors([]);
       setPublishers([]);
@@ -311,6 +318,7 @@ function SpentaApp() {
             members={members}
             loans={loans}
             users={allUsers}
+            invites={userInvites}
             settings={settings}
             onRefresh={refreshAll}
           />

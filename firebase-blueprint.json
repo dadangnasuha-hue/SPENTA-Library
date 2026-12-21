@@ -287,6 +287,21 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["actorUid", "actorName", "action", "target", "createdAt"]
+    },
+    "UserInvite": {
+      "title": "UserInvite",
+      "description": "Pra-registrasi email dan role RBAC sebelum pengguna login pertama kali.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin_perpus", "petugas", "kepala_perpus", "siswa", "guru_pegawai"] },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "invitedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "status", "invitedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -306,6 +321,7 @@
     "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/Review" }, "description": "Ulasan buku." },
     "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Notifikasi dan pengumuman." },
     "/settings/{settingId}": { "schema": { "$ref": "#/entities/Setting" }, "description": "Pengaturan aplikasi perpustakaan." },
-    "/activityLogs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Jejak audit aktivitas." }
+    "/activityLogs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Jejak audit aktivitas." },
+    "/userInvites/{inviteId}": { "schema": { "$ref": "#/entities/UserInvite" }, "description": "Pra-registrasi email dan role RBAC sebelum pengguna login." }
   }
 }

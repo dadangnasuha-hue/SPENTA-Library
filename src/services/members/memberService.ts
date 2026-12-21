@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   query,
@@ -10,10 +11,10 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import type { MemberRecord, UserProfile, UserRole } from '../../types/library';
+import type { AccountStatus, MemberRecord, UserInviteRecord, UserProfile, UserRole } from '../../types/library';
 import { generateSafeId, sanitizeCode } from '../../utils/format';
 import { logActivity } from '../firebase/activityService';
-import { db } from '../firebase/config';
+import { auth, db } from '../firebase/config';
 import { OperationType, handleFirestoreError } from '../firebase/errorHandler';
 
 export async function fetchMembers(max = 100): Promise<MemberRecord[]> {
@@ -150,5 +151,91 @@ export async function updateUserRole(uid: string, role: UserRole, status: 'activ
     await logActivity('Memperbarui role user', `${uid} → ${role}`);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+  }
+}
+
+// ---- Pre-registered User Invites ----
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function emailToInviteId(email: string): string {
+  return email.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
+}
+
+export async function fetchUserInvites(max = 100): Promise<UserInviteRecord[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'userInvites'), limit(max)));
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<UserInviteRecord, 'id'>) }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'userInvites');
+  }
+}
+
+export async function createUserInvite(input: {
+  email: string;
+  displayName?: string;
+  role: UserRole;
+  status?: AccountStatus;
+}): Promise<string> {
+  const actor = auth.currentUser;
+  if (!actor) throw new Error('Anda harus masuk sebagai Super Admin.');
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+  if (!EMAIL_PATTERN.test(normalizedEmail) || normalizedEmail.length > 128) {
+    throw new Error('Masukkan alamat email Google yang valid (maks. 128 karakter).');
+  }
+
+  const id = emailToInviteId(normalizedEmail);
+  const path = `userInvites/${id}`;
+  const ref = doc(db, 'userInvites', id);
+  const existing = await getDoc(ref);
+  if (existing.exists()) {
+    throw new Error(`Email "${normalizedEmail}" sudah ada dalam daftar pra-registrasi.`);
+  }
+
+  try {
+    await setDoc(ref, {
+      email: normalizedEmail,
+      displayName: (input.displayName || '').trim().slice(0, 120),
+      role: input.role,
+      status: input.status || 'active',
+      invitedByUid: actor.uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await logActivity('Pra-registrasi user', `${normalizedEmail} → ${input.role}`);
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateUserInvite(
+  id: string,
+  role: UserRole,
+  status: AccountStatus,
+  displayName?: string
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    role,
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (displayName !== undefined) {
+    payload.displayName = displayName.trim().slice(0, 120);
+  }
+  try {
+    await updateDoc(doc(db, 'userInvites', id), payload);
+    await logActivity('Memperbarui pra-registrasi', `${id} → ${role} (${status})`);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `userInvites/${id}`);
+  }
+}
+
+export async function deleteUserInvite(id: string, email: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'userInvites', id));
+    await logActivity('Menghapus pra-registrasi', email);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `userInvites/${id}`);
   }
 }

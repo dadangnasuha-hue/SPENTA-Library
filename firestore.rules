@@ -38,6 +38,18 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
+    function inviteDocPath(emailLower) {
+      return /databases/$(database)/documents/userInvites/$(emailLower.replace('[^a-z0-9_-]', '_'));
+    }
+
+    function hasMatchingInvite(emailLower, role, status) {
+      return exists(inviteDocPath(emailLower))
+        && get(inviteDocPath(emailLower)).data.email == emailLower
+        && get(inviteDocPath(emailLower)).data.status == 'active'
+        && role == get(inviteDocPath(emailLower)).data.role
+        && status == get(inviteDocPath(emailLower)).data.status;
+    }
+
     function hasRole(allowedRoles) {
       return isVerified() && (
         isBootstrapAdmin() ||
@@ -101,6 +113,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp
         && isOptSafeUrl(data, 'photoURL', 500)
         && isOptString(data, 'memberId', 64);
+    }
+
+    function isValidUserInvite(data) {
+      return data.keys().hasAll(['email', 'role', 'status', 'invitedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'status', 'invitedByUid', 'createdAt', 'updatedAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 128 && data.email == data.email.lower()
+        && isOptString(data, 'displayName', 120)
+        && data.role in ['super_admin', 'admin_perpus', 'petugas', 'kepala_perpus', 'siswa', 'guru_pegawai']
+        && data.status in ['active', 'inactive']
+        && data.invitedByUid is string && data.invitedByUid.size() >= 1 && data.invitedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidRole(data) {
@@ -335,6 +359,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isBootstrapAdmin() && request.auth.uid == userId) ||
+          (request.auth.uid == userId && hasMatchingInvite(request.auth.token.email.lower(), incoming().role, incoming().status)) ||
           (request.auth.uid == userId && incoming().role == 'siswa' && incoming().status == 'active') ||
           isSuperAdmin()
         );
@@ -344,9 +369,30 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'status', 'memberId', 'updatedAt'])) ||
+          (request.auth.uid == userId && existing().role == 'siswa' && hasMatchingInvite(request.auth.token.email.lower(), incoming().role, incoming().status) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])) ||
           (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
         );
       allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
+    }
+
+    // ---- Pre-registered User Invites (Super Admin managed) ----
+    match /userInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isSuperAdmin() ||
+        (isVerified() && request.auth.token.email.lower().replace('[^a-z0-9_-]', '_') == inviteId)
+      );
+      allow list: if isSuperAdmin();
+      allow create: if isValidId(inviteId) && isSuperAdmin() && isValidUserInvite(incoming())
+        && inviteId == incoming().email.replace('[^a-z0-9_-]', '_')
+        && incoming().invitedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) && isSuperAdmin() && isValidUserInvite(incoming())
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'updatedAt']);
+      allow delete: if isValidId(inviteId) && isSuperAdmin();
     }
 
     // ---- Roles ----
