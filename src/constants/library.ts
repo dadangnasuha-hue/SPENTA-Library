@@ -13,6 +13,7 @@ export function isBootstrapAdminEmail(email?: string | null): boolean {
 }
 
 export const MEDIA_ASSETS = {
+  appLogo: '/assets/aistudio/Spenta_Library_Digital_Emblem_c745ccd5.png',
   heroLibrary: '/src/assets/images/hero_library_cirebon_1797814097211.jpg',
   coverNusantara: '/src/assets/images/cover_nusantara_history_1797814097558.jpg',
   coverScience: '/src/assets/images/cover_science_atlas_1797814098019.jpg',

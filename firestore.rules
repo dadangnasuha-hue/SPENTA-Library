@@ -27,8 +27,15 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function hasVerifiedEmail() {
+      return isVerified()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
+    }
+
     function isBootstrapAdmin() {
-      return isVerified() && request.auth.token.email.lower() in [
+      return hasVerifiedEmail() && request.auth.token.email.lower() in [
         'dadangnasuha99@guru.smp.belajar.id',
         'dadangnasuha@gmail.com'
       ];
@@ -38,16 +45,21 @@ service cloud.firestore {
       return /databases/$(database)/documents/users/$(uid);
     }
 
-    function inviteDocPath(emailLower) {
-      return /databases/$(database)/documents/userInvites/$(emailLower.replace('[^a-z0-9_-]', '_'));
+    function emailToInviteId(emailLower) {
+      return emailLower.replace('[^a-z0-9_-]', '_');
+    }
+
+    function hasMatchingInviteById(inviteId, emailLower, role, status) {
+      return isValidId(inviteId)
+        && exists(/databases/$(database)/documents/userInvites/$(inviteId))
+        && get(/databases/$(database)/documents/userInvites/$(inviteId)).data.email == emailLower
+        && get(/databases/$(database)/documents/userInvites/$(inviteId)).data.status == 'active'
+        && role == get(/databases/$(database)/documents/userInvites/$(inviteId)).data.role
+        && status == get(/databases/$(database)/documents/userInvites/$(inviteId)).data.status;
     }
 
     function hasMatchingInvite(emailLower, role, status) {
-      return exists(inviteDocPath(emailLower))
-        && get(inviteDocPath(emailLower)).data.email == emailLower
-        && get(inviteDocPath(emailLower)).data.status == 'active'
-        && role == get(inviteDocPath(emailLower)).data.role
-        && status == get(inviteDocPath(emailLower)).data.status;
+      return hasMatchingInviteById(emailToInviteId(emailLower), emailLower, role, status);
     }
 
     function hasRole(allowedRoles) {
@@ -359,8 +371,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isBootstrapAdmin() && request.auth.uid == userId) ||
-          (request.auth.uid == userId && hasMatchingInvite(request.auth.token.email.lower(), incoming().role, incoming().status)) ||
           (request.auth.uid == userId && incoming().role == 'siswa' && incoming().status == 'active') ||
+          (request.auth.uid == userId && hasVerifiedEmail() && hasMatchingInvite(request.auth.token.email.lower(), incoming().role, incoming().status)) ||
           isSuperAdmin()
         );
       allow update: if isValidId(userId) && isVerified() && isValidUser(incoming())
@@ -369,8 +381,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'status', 'memberId', 'updatedAt'])) ||
-          (request.auth.uid == userId && existing().role == 'siswa' && hasMatchingInvite(request.auth.token.email.lower(), incoming().role, incoming().status) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt'])) ||
-          (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])) ||
+          (request.auth.uid == userId && existing().role == 'siswa' && hasVerifiedEmail() && hasMatchingInvite(request.auth.token.email.lower(), incoming().role, incoming().status) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'status', 'updatedAt']))
         );
       allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
     }
@@ -379,11 +391,11 @@ service cloud.firestore {
     match /userInvites/{inviteId} {
       allow get: if isValidId(inviteId) && (
         isSuperAdmin() ||
-        (isVerified() && request.auth.token.email.lower().replace('[^a-z0-9_-]', '_') == inviteId)
+        (hasVerifiedEmail() && emailToInviteId(request.auth.token.email.lower()) == inviteId)
       );
       allow list: if isSuperAdmin();
       allow create: if isValidId(inviteId) && isSuperAdmin() && isValidUserInvite(incoming())
-        && inviteId == incoming().email.replace('[^a-z0-9_-]', '_')
+        && inviteId == emailToInviteId(incoming().email)
         && incoming().invitedByUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;

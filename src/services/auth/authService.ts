@@ -31,6 +31,12 @@ export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile
 
   const task = (async (): Promise<UserProfile> => {
     const path = `users/${firebaseUser.uid}`;
+    if (!firebaseUser.email || !firebaseUser.emailVerified) {
+      throw new Error(
+        'Email akun Google belum terverifikasi. Gunakan akun Google aktif dengan email terverifikasi.'
+      );
+    }
+
     // Ensure the Firebase Auth ID token is ready for Firestore security rules
     await firebaseUser.getIdToken();
 
@@ -45,9 +51,9 @@ export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile
     const isBootstrap =
       firebaseUser.emailVerified && isBootstrapAdminEmail(firebaseUser.email);
 
-    const normalizedEmail = firebaseUser.email?.trim().toLowerCase() || '';
+    const normalizedEmail = firebaseUser.email.trim().toLowerCase();
     let activeInvite: UserInviteRecord | null = null;
-    if (!isBootstrap && firebaseUser.emailVerified && normalizedEmail && normalizedEmail.length <= 128) {
+    if (!isBootstrap && normalizedEmail && normalizedEmail.length <= 128) {
       try {
         const inviteId = emailToInviteId(normalizedEmail);
         const inviteSnap = await getDoc(doc(db, 'userInvites', inviteId));
@@ -109,11 +115,17 @@ export async function ensureUserProfile(firebaseUser: User): Promise<UserProfile
       : activeInvite
         ? activeInvite.role
         : 'siswa';
+    const rawDisplayName = (
+      firebaseUser.displayName?.trim() ||
+      activeInvite?.displayName?.trim() ||
+      normalizedEmail.split('@')[0] ||
+      'Pengguna'
+    ).slice(0, 120);
     const profilePayload = {
       uid: firebaseUser.uid,
-      displayName: (firebaseUser.displayName || activeInvite?.displayName || firebaseUser.email?.split('@')[0] || 'Pengguna').slice(0, 120),
-      email: (firebaseUser.email || '').slice(0, 180),
-      photoURL: (firebaseUser.photoURL || '').slice(0, 500),
+      displayName: rawDisplayName,
+      email: firebaseUser.email.trim().slice(0, 180),
+      photoURL: (firebaseUser.photoURL || '').trim().slice(0, 500),
       role: initialRole,
       status: 'active' as const,
       createdAt: serverTimestamp(),

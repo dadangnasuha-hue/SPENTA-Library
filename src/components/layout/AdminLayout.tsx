@@ -25,7 +25,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ROLE_META, canAccessAdminRoute } from '../../constants/library';
+import { MEDIA_ASSETS, ROLE_META, canAccessAdminRoute } from '../../constants/library';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { AdminRoute, NotificationRecord } from '../../types/library';
@@ -133,8 +133,12 @@ export function AdminLayout({
       {/* Brand */}
       <div className="flex h-16 items-center justify-between px-5 border-b border-white/10 dark:border-[#1F2D45] shrink-0">
         <button onClick={() => handleSelect('dashboard')} className="flex items-center gap-2.5 text-left cursor-pointer">
-          <div className="h-8 w-8 rounded-lg bg-[#F28C28] text-white flex items-center justify-center shrink-0">
-            <BookOpen className="h-4 w-4" />
+          <div className="h-9 w-9 rounded-lg bg-white p-0.5 flex items-center justify-center shrink-0">
+            <img
+              src={MEDIA_ASSETS.appLogo}
+              alt="Logo SPENTA Library Digital"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div className="leading-tight min-w-0">
             <p className="text-sm font-bold tracking-tight text-white truncate">SPENTA Library</p>

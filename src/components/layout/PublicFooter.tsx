@@ -1,4 +1,5 @@
 import { Moon, Sun } from 'lucide-react';
+import { MEDIA_ASSETS } from '../../constants/library';
 import { useTheme } from '../../contexts/ThemeContext';
 import type { LibrarySettings, PublicRoute } from '../../types/library';
 
@@ -15,12 +16,21 @@ export function PublicFooter({ settings, onNavigate }: PublicFooterProps) {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10">
           <div className="md:col-span-5">
-            <p className="text-base font-bold tracking-tight text-[#122D52] dark:text-white">
-              {settings.libraryName}
-            </p>
-            <p className="text-sm text-[#B85A08] dark:text-[#FDBA74] font-medium mt-1">
-              {settings.tagline}
-            </p>
+            <div className="flex items-center gap-3">
+              <img
+                src={MEDIA_ASSETS.appLogo}
+                alt="Logo SPENTA Library Digital"
+                className="h-12 w-12 object-contain rounded-xl bg-white p-1 border border-[#E4EAF2] dark:border-transparent shrink-0"
+              />
+              <div>
+                <p className="text-base font-bold tracking-tight text-[#122D52] dark:text-white">
+                  {settings.libraryName}
+                </p>
+                <p className="text-sm text-[#B85A08] dark:text-[#FDBA74] font-medium mt-0.5">
+                  {settings.tagline}
+                </p>
+              </div>
+            </div>
             <p className="text-sm text-[#64748B] dark:text-slate-400 mt-4 leading-relaxed max-w-sm">
               {settings.schoolName} · {settings.address}
             </p>

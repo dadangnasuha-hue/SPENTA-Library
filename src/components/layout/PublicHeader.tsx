@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Menu, X } from 'lucide-react';
+import { MEDIA_ASSETS } from '../../constants/library';
 import { useAuth } from '../../contexts/AuthContext';
 import type { PublicRoute } from '../../types/library';
 import { cn } from '../../utils/cn';
@@ -41,12 +42,17 @@ export function PublicHeader({ route, onNavigate, onOpenAdmin }: PublicHeaderPro
   return (
     <header className="sticky top-0 z-40 border-b border-[#E4EAF2]/90 dark:border-[#1F2D45] bg-white/90 dark:bg-[#0A111F]/90 backdrop-blur-md no-print">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
-        {/* Zone 1: Single text wordmark */}
+        {/* Zone 1: Emblem + wordmark */}
         <button
           onClick={() => handleNav('home')}
-          className="text-[17px] font-bold tracking-[-0.025em] text-[#122D52] dark:text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#235D9C] rounded"
+          className="inline-flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.025em] text-[#122D52] dark:text-white whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#235D9C] rounded-lg"
         >
-          SPENTA Library
+          <img
+            src={MEDIA_ASSETS.appLogo}
+            alt="Logo SPENTA Library Digital"
+            className="h-9 w-9 object-contain rounded-lg bg-white/95 p-0.5 shrink-0"
+          />
+          <span>SPENTA Library</span>
         </button>
 
         {/* Zone 2: 4 single-line text nav links */}

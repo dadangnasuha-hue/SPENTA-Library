@@ -12,6 +12,54 @@ interface LoginPageProps {
 
 const DISPLAY_ROLES: UserRole[] = ['super_admin', 'admin_perpus', 'petugas', 'kepala_perpus', 'siswa', 'guru_pegawai'];
 
+function formatLoginError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const rawMessage = err instanceof Error ? err.message : String(err || '');
+
+  if (code === 'auth/unauthorized-domain' || rawMessage.includes('unauthorized-domain')) {
+    return 'Domain aplikasi belum diizinkan di Firebase Console → Authentication → Settings → Authorized domains.';
+  }
+  if (code === 'auth/popup-blocked' || rawMessage.includes('popup-blocked')) {
+    return 'Popup login diblokir oleh browser. Izinkan popup untuk situs ini lalu coba lagi.';
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Proses login Google dibatalkan sebelum selesai.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Login Google belum diaktifkan di Firebase Console → Authentication → Sign-in method.';
+  }
+  if (code === 'auth/admin-restricted-operation' || rawMessage.includes('access_denied')) {
+    return 'Akses akun ini dibatasi. Jika OAuth masih mode Testing, tambahkan email ini ke daftar Test users di Google Cloud Console.';
+  }
+  if (code === 'auth/user-disabled') {
+    return 'Akun ini telah dinonaktifkan oleh administrator.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Koneksi jaringan bermasalah. Periksa internet Anda lalu coba lagi.';
+  }
+
+  try {
+    const parsed = JSON.parse(rawMessage) as { error?: string; operationType?: string; path?: string };
+    if (parsed.error && /permission/i.test(parsed.error)) {
+      return `Izin database ditolak saat menyimpan profil (${parsed.operationType || 'akses'}: ${parsed.path || 'users'}). Coba muat ulang halaman dalam beberapa saat.`;
+    }
+    if (parsed.error && /quota/i.test(parsed.error)) {
+      return 'Kuota harian database sedang penuh. Silakan coba lagi besok.';
+    }
+  } catch {
+    // Not a JSON-serialized Firestore error
+  }
+
+  if (/permission/i.test(rawMessage)) {
+    return 'Izin database ditolak saat menyiapkan profil akun baru. Coba muat ulang halaman lalu masuk kembali.';
+  }
+
+  return rawMessage || 'Gagal masuk dengan Google.';
+}
+
 export function LoginPage({ onSuccess }: LoginPageProps) {
   const { loginWithGoogle } = useAuth();
   const { showToast } = useToast();
@@ -24,8 +72,8 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
       showToast(`Selamat datang, ${profile.displayName} (${ROLE_META[profile.role].label}).`, 'success');
       onSuccess(ROLE_META[profile.role].isStaff);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal masuk dengan Google.';
-      showToast(msg, 'error');
+      console.error('Login Google gagal:', err);
+      showToast(formatLoginError(err), 'error');
     } finally {
       setLoading(false);
     }
@@ -35,6 +83,13 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
     <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
       <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl overflow-hidden border border-[#E4EAF2] dark:border-[#1F2D45] bg-white dark:bg-[#111A2C] shadow-[0_20px_50px_-24px_rgba(18,45,82,0.2)] items-stretch">
         <div className="lg:col-span-6 p-8 sm:p-12 flex flex-col justify-center">
+          <div className="mb-5">
+            <img
+              src={MEDIA_ASSETS.appLogo}
+              alt="Logo SPENTA Library Digital"
+              className="h-16 w-16 object-contain rounded-xl bg-white p-1 border border-[#E4EAF2] dark:border-transparent"
+            />
+          </div>
           <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#B85A08] dark:text-[#FDBA74] mb-3.5">
             <ShieldCheck className="h-4 w-4" />
             <span>Autentikasi Aman Firebase</span>
