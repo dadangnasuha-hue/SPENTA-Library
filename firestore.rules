@@ -1,0 +1,536 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Primitive helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerified() && request.auth.token.email.lower() in [
+        'dadangnasuha99@guru.smp.belajar.id',
+        'dadangnasuha@gmail.com'
+      ];
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function hasRole(allowedRoles) {
+      return isVerified() && (
+        isBootstrapAdmin() ||
+        (exists(userDocPath(request.auth.uid)) &&
+          get(userDocPath(request.auth.uid)).data.status == 'active' &&
+          get(userDocPath(request.auth.uid)).data.role in allowedRoles)
+      );
+    }
+
+    function isSuperAdmin() {
+      return hasRole(['super_admin']);
+    }
+
+    function isAdminPerpus() {
+      return hasRole(['super_admin', 'admin_perpus']);
+    }
+
+    function isStaff() {
+      return hasRole(['super_admin', 'admin_perpus', 'petugas', 'kepala_perpus']);
+    }
+
+    function isCirculationOfficer() {
+      return hasRole(['super_admin', 'admin_perpus', 'petugas']);
+    }
+
+    function isOptString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptBool(data, field) {
+      return !(field in data) || (data[field] is bool);
+    }
+
+    function isOptNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptSafeUrl(data, field, maxLen) {
+      return !(field in data) || (
+        data[field] is string
+        && data[field].size() <= maxLen
+        && (
+          data[field] == ''
+          || data[field].matches('^https://.*')
+          || data[field].matches('^http://.*')
+          || data[field].matches('^/src/assets/.*')
+        )
+      );
+    }
+
+    // ---- Entity validation blueprints ----
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'role', 'status', 'memberId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.role in ['super_admin', 'admin_perpus', 'petugas', 'kepala_perpus', 'siswa', 'guru_pegawai']
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptSafeUrl(data, 'photoURL', 500)
+        && isOptString(data, 'memberId', 64);
+    }
+
+    function isValidRole(data) {
+      return data.keys().hasAll(['id', 'label', 'description'])
+        && data.keys().hasOnly(['id', 'label', 'description', 'updatedAt'])
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 64
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.description is string && data.description.size() <= 300;
+    }
+
+    function isValidMember(data) {
+      return data.keys().hasAll(['memberCode', 'fullName', 'memberType', 'gender', 'status', 'registeredAt', 'updatedAt'])
+        && data.keys().hasOnly(['memberCode', 'userId', 'fullName', 'identityNumber', 'memberType', 'className', 'gender', 'email', 'phone', 'address', 'photoURL', 'status', 'maxLoanLimit', 'isDemo', 'registeredAt', 'updatedAt'])
+        && data.memberCode is string && data.memberCode.size() >= 3 && data.memberCode.size() <= 32 && data.memberCode.matches('^[a-zA-Z0-9_-]+$')
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.memberType in ['siswa', 'guru', 'pegawai']
+        && data.gender in ['L', 'P']
+        && data.status in ['active', 'inactive', 'suspended']
+        && data.registeredAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptString(data, 'userId', 128)
+        && isOptString(data, 'identityNumber', 40)
+        && isOptString(data, 'className', 40)
+        && isOptString(data, 'email', 180)
+        && isOptString(data, 'phone', 30)
+        && isOptString(data, 'address', 300)
+        && isOptSafeUrl(data, 'photoURL', 500)
+        && isOptNumber(data, 'maxLoanLimit', 1, 20)
+        && isOptBool(data, 'isDemo');
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['code', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'description', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 24
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isOptString(data, 'description', 300)
+        && isOptBool(data, 'isDemo')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthor(data) {
+      return data.keys().hasAll(['name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'bio', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isOptString(data, 'bio', 500)
+        && isOptBool(data, 'isDemo')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublisher(data) {
+      return data.keys().hasAll(['name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'city', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && isOptString(data, 'city', 80)
+        && isOptBool(data, 'isDemo')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShelf(data) {
+      return data.keys().hasAll(['code', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'zone', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 24
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isOptString(data, 'zone', 80)
+        && isOptBool(data, 'isDemo')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll(['bookCode', 'title', 'author', 'categoryName', 'publishYear', 'totalCopies', 'availableCopies', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bookCode', 'isbn', 'title', 'author', 'publisher', 'publishYear', 'categoryId', 'categoryName', 'language', 'pages', 'synopsis', 'coverUrl', 'shelfLocation', 'totalCopies', 'availableCopies', 'status', 'borrowCount', 'isFeatured', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.bookCode is string && data.bookCode.size() >= 2 && data.bookCode.size() <= 40 && data.bookCode.matches('^[a-zA-Z0-9_-]+$')
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 180
+        && data.author is string && data.author.size() >= 2 && data.author.size() <= 120
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80
+        && data.publishYear is number && data.publishYear >= 1800 && data.publishYear <= 2100
+        && data.totalCopies is number && data.totalCopies >= 0 && data.totalCopies <= 10000
+        && data.availableCopies is number && data.availableCopies >= 0 && data.availableCopies <= data.totalCopies
+        && data.status in ['available', 'borrowed', 'maintenance', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptString(data, 'isbn', 32)
+        && isOptString(data, 'publisher', 120)
+        && isOptString(data, 'categoryId', 64)
+        && isOptString(data, 'language', 40)
+        && isOptNumber(data, 'pages', 1, 10000)
+        && isOptString(data, 'synopsis', 2000)
+        && isOptSafeUrl(data, 'coverUrl', 500)
+        && isOptString(data, 'shelfLocation', 64)
+        && isOptNumber(data, 'borrowCount', 0, 1000000)
+        && isOptBool(data, 'isFeatured')
+        && isOptBool(data, 'isDemo');
+    }
+
+    function isValidBookCopy(data) {
+      return data.keys().hasAll(['bookId', 'copyCode', 'condition', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bookId', 'copyCode', 'condition', 'status', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 128
+        && data.copyCode is string && data.copyCode.size() >= 2 && data.copyCode.size() <= 48
+        && data.condition in ['baik', 'rusak_ringan', 'rusak_berat', 'hilang']
+        && data.status in ['available', 'borrowed', 'reserved', 'maintenance']
+        && isOptBool(data, 'isDemo')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEbook(data) {
+      return data.keys().hasAll(['title', 'author', 'categoryName', 'accessLevel', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'author', 'categoryName', 'publishYear', 'pages', 'description', 'coverUrl', 'fileUrl', 'accessLevel', 'isPublished', 'readCount', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 180
+        && data.author is string && data.author.size() >= 2 && data.author.size() <= 120
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80
+        && data.accessLevel in ['public', 'member', 'restricted']
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptNumber(data, 'publishYear', 1800, 2100)
+        && isOptNumber(data, 'pages', 1, 10000)
+        && isOptString(data, 'description', 1500)
+        && isOptSafeUrl(data, 'coverUrl', 500)
+        && isOptSafeUrl(data, 'fileUrl', 500)
+        && isOptNumber(data, 'readCount', 0, 10000000)
+        && isOptBool(data, 'isDemo');
+    }
+
+    function isValidLoan(data) {
+      return data.keys().hasAll(['loanCode', 'memberId', 'memberName', 'bookId', 'bookTitle', 'status', 'loanDate', 'dueDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['loanCode', 'memberId', 'memberUserId', 'memberName', 'bookId', 'bookTitle', 'copyCode', 'officerUid', 'loanDate', 'dueDate', 'returnDate', 'status', 'fineAmount', 'conditionOnReturn', 'notes', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.loanCode is string && data.loanCode.size() >= 2 && data.loanCode.size() <= 48 && data.loanCode.matches('^[a-zA-Z0-9_-]+$')
+        && data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 128
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120
+        && data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 128
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 180
+        && data.status in ['borrowed', 'returned', 'overdue']
+        && data.loanDate is timestamp
+        && data.dueDate is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isOptString(data, 'memberUserId', 128)
+        && isOptString(data, 'copyCode', 48)
+        && isOptString(data, 'officerUid', 128)
+        && (!('returnDate' in data) || data.returnDate is timestamp)
+        && isOptNumber(data, 'fineAmount', 0, 10000000)
+        && isOptString(data, 'conditionOnReturn', 64)
+        && isOptString(data, 'notes', 400)
+        && isOptBool(data, 'isDemo');
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll(['bookId', 'bookTitle', 'userId', 'memberName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['bookId', 'bookTitle', 'userId', 'memberName', 'status', 'isDemo', 'createdAt', 'updatedAt'])
+        && data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 128
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 180
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 120
+        && data.status in ['pending', 'approved', 'cancelled', 'fulfilled']
+        && isOptBool(data, 'isDemo')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll(['userId', 'bookId', 'bookTitle', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'bookId', 'bookTitle', 'author', 'coverUrl', 'createdAt'])
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 128
+        && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 180
+        && isOptString(data, 'author', 120)
+        && isOptSafeUrl(data, 'coverUrl', 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['bookId', 'userId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['bookId', 'bookTitle', 'userId', 'authorName', 'rating', 'comment', 'createdAt'])
+        && data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 128
+        && data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 120
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 800
+        && isOptString(data, 'bookTitle', 180)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientUid', 'title', 'message', 'type', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['recipientUid', 'title', 'message', 'type', 'isRead', 'createdAt'])
+        && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.type in ['loan', 'return', 'due_reminder', 'overdue', 'reservation', 'new_book', 'announcement']
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSetting(data) {
+      return data.keys().hasAll(['libraryName', 'loanDurationDays', 'maxBooksPerMember', 'finePerDay'])
+        && data.keys().hasOnly(['schoolName', 'libraryName', 'tagline', 'loanDurationDays', 'maxBooksPerMember', 'finePerDay', 'openHours', 'address', 'updatedAt'])
+        && data.libraryName is string && data.libraryName.size() >= 2 && data.libraryName.size() <= 120
+        && data.loanDurationDays is number && data.loanDurationDays >= 1 && data.loanDurationDays <= 90
+        && data.maxBooksPerMember is number && data.maxBooksPerMember >= 1 && data.maxBooksPerMember <= 20
+        && data.finePerDay is number && data.finePerDay >= 0 && data.finePerDay <= 100000
+        && isOptString(data, 'schoolName', 160)
+        && isOptString(data, 'tagline', 160)
+        && isOptString(data, 'openHours', 120)
+        && isOptString(data, 'address', 240)
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'action', 'target', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorName', 'action', 'target', 'createdAt'])
+        && data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 180
+        && data.createdAt is timestamp;
+    }
+
+    // ---- Users (PII + RBAC strictly protected) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (request.auth.uid == userId || isStaff());
+      allow list: if isStaff() || (isVerified() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(userId) && isVerified() && isValidUser(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrapAdmin() && request.auth.uid == userId) ||
+          (request.auth.uid == userId && incoming().role == 'siswa' && incoming().status == 'active') ||
+          isSuperAdmin()
+        );
+      allow update: if isValidId(userId) && isVerified() && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'role', 'status', 'memberId', 'updatedAt'])) ||
+          (request.auth.uid == userId && incoming().role == existing().role && incoming().status == existing().status && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin() && userId != request.auth.uid;
+    }
+
+    // ---- Roles ----
+    match /roles/{roleId} {
+      allow get: if isValidId(roleId) && isVerified();
+      allow list: if isStaff();
+      allow create, update: if isValidId(roleId) && isSuperAdmin() && isValidRole(incoming());
+      allow delete: if false;
+    }
+
+    // ---- Members (PII strictly restricted) ----
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && isVerified() && (existing().userId == request.auth.uid || isStaff());
+      allow list: if isStaff() || (isVerified() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(memberId) && isAdminPerpus() && isValidMember(incoming())
+        && incoming().registeredAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(memberId) && isAdminPerpus() && isValidMember(incoming())
+        && incoming().registeredAt == existing().registeredAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'fullName', 'identityNumber', 'memberType', 'className', 'gender', 'email', 'phone', 'address', 'photoURL', 'status', 'maxLoanLimit', 'updatedAt']);
+      allow delete: if isValidId(memberId) && isAdminPerpus();
+    }
+
+    // ---- Public Bibliographic Master Data (No PII) ----
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId) && isAdminPerpus() && isValidCategory(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) && isAdminPerpus() && isValidCategory(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'description', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdminPerpus();
+    }
+
+    match /authors/{authorId} {
+      allow get: if isValidId(authorId);
+      allow list: if true;
+      allow create: if isValidId(authorId) && isAdminPerpus() && isValidAuthor(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(authorId) && isAdminPerpus() && isValidAuthor(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'bio', 'updatedAt']);
+      allow delete: if isValidId(authorId) && isAdminPerpus();
+    }
+
+    match /publishers/{publisherId} {
+      allow get: if isValidId(publisherId);
+      allow list: if true;
+      allow create: if isValidId(publisherId) && isAdminPerpus() && isValidPublisher(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(publisherId) && isAdminPerpus() && isValidPublisher(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'updatedAt']);
+      allow delete: if isValidId(publisherId) && isAdminPerpus();
+    }
+
+    match /shelves/{shelfId} {
+      allow get: if isValidId(shelfId);
+      allow list: if true;
+      allow create: if isValidId(shelfId) && isAdminPerpus() && isValidShelf(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(shelfId) && isAdminPerpus() && isValidShelf(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'zone', 'updatedAt']);
+      allow delete: if isValidId(shelfId) && isAdminPerpus();
+    }
+
+    // ---- Books & Book Copies ----
+    match /books/{bookId} {
+      allow get: if isValidId(bookId);
+      allow list: if true;
+      allow create: if isValidId(bookId) && isAdminPerpus() && isValidBook(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId) && isValidBook(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        (isAdminPerpus() && incoming().diff(existing()).affectedKeys().hasOnly(['bookCode', 'isbn', 'title', 'author', 'publisher', 'publishYear', 'categoryId', 'categoryName', 'language', 'pages', 'synopsis', 'coverUrl', 'shelfLocation', 'totalCopies', 'availableCopies', 'status', 'borrowCount', 'isFeatured', 'updatedAt'])) ||
+        (isCirculationOfficer() && incoming().diff(existing()).affectedKeys().hasOnly(['availableCopies', 'status', 'borrowCount', 'updatedAt']))
+      );
+      allow delete: if isValidId(bookId) && isAdminPerpus();
+    }
+
+    match /bookCopies/{copyId} {
+      allow get: if isValidId(copyId) && isVerified();
+      allow list: if isStaff();
+      allow create: if isValidId(copyId) && isAdminPerpus() && isValidBookCopy(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(copyId) && isCirculationOfficer() && isValidBookCopy(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['condition', 'status', 'updatedAt']);
+      allow delete: if isValidId(copyId) && isAdminPerpus();
+    }
+
+    // ---- E-Books (Access-level enforced) ----
+    match /ebooks/{ebookId} {
+      allow get: if isValidId(ebookId) && (
+        isStaff() ||
+        (existing().isPublished == true && existing().accessLevel == 'public') ||
+        (isVerified() && existing().isPublished == true && existing().accessLevel in ['public', 'member'])
+      );
+      allow list: if isStaff()
+        || (resource.data.isPublished == true && resource.data.accessLevel == 'public')
+        || (isVerified() && resource.data.isPublished == true && resource.data.accessLevel in ['public', 'member']);
+      allow create: if isValidId(ebookId) && isAdminPerpus() && isValidEbook(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(ebookId) && isValidEbook(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+        (isAdminPerpus() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'categoryName', 'publishYear', 'pages', 'description', 'coverUrl', 'fileUrl', 'accessLevel', 'isPublished', 'readCount', 'updatedAt'])) ||
+        (isVerified() && incoming().diff(existing()).affectedKeys().hasOnly(['readCount', 'updatedAt']) && incoming().readCount == existing().readCount + 1)
+      );
+      allow delete: if isValidId(ebookId) && isAdminPerpus();
+    }
+
+    // ---- Loans & Returns ----
+    match /loans/{loanId} {
+      allow get: if isValidId(loanId) && isVerified() && (isStaff() || existing().memberUserId == request.auth.uid);
+      allow list: if isStaff() || (isVerified() && resource.data.memberUserId == request.auth.uid);
+      allow create: if isValidId(loanId) && isCirculationOfficer() && isValidLoan(incoming())
+        && incoming().officerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/books/$(incoming().bookId))
+        && exists(/databases/$(database)/documents/members/$(incoming().memberId));
+      allow update: if isValidId(loanId) && isCirculationOfficer() && isValidLoan(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['returnDate', 'status', 'fineAmount', 'conditionOnReturn', 'notes', 'updatedAt'])
+        && (existing().status != 'returned' || isSuperAdmin());
+      allow delete: if isValidId(loanId) && isSuperAdmin();
+    }
+
+    // ---- Reservations ----
+    match /reservations/{reservationId} {
+      allow get: if isValidId(reservationId) && isVerified() && (isStaff() || existing().userId == request.auth.uid);
+      allow list: if isStaff() || (isVerified() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(reservationId) && isVerified() && isValidReservation(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/books/$(incoming().bookId));
+      allow update: if isValidId(reservationId) && isVerified() && isValidReservation(incoming())
+        && incoming().userId == existing().userId
+        && incoming().bookId == existing().bookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isCirculationOfficer() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().userId == request.auth.uid && existing().status == 'pending' && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(reservationId) && (isSuperAdmin() || (isVerified() && existing().userId == request.auth.uid && existing().status == 'pending'));
+    }
+
+    // ---- Favorites ----
+    match /favorites/{favoriteId} {
+      allow get: if isValidId(favoriteId) && isVerified() && existing().userId == request.auth.uid;
+      allow list: if isVerified() && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(favoriteId) && isVerified() && isValidFavorite(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(favoriteId) && isVerified() && existing().userId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // ---- Reviews ----
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId) && isVerified() && isValidReview(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(reviewId) && (isAdminPerpus() || (isVerified() && existing().userId == request.auth.uid));
+      allow update: if false;
+    }
+
+    // ---- Notifications ----
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isVerified() && (isStaff() || existing().recipientUid in [request.auth.uid, 'all']);
+      allow list: if isStaff() || (isVerified() && resource.data.recipientUid in [request.auth.uid, 'all']);
+      allow create: if isValidId(notificationId) && isCirculationOfficer() && isValidNotification(incoming()) && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isVerified() && isValidNotification(incoming())
+        && (existing().recipientUid == request.auth.uid || isAdminPerpus())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notificationId) && isAdminPerpus();
+    }
+
+    // ---- Settings ----
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'library';
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && settingId == 'library' && isSuperAdmin() && isValidSetting(incoming());
+      allow delete: if false;
+    }
+
+    // ---- Activity Logs (append-only for staff) ----
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(logId) && isStaff() && isValidActivityLog(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

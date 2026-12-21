@@ -1,0 +1,311 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Akun pengguna aplikasi SPENTA LIBRARY DIGITAL dengan peran RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["super_admin", "admin_perpus", "petugas", "kepala_perpus", "siswa", "guru_pegawai"] },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "memberId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Role": {
+      "title": "Role",
+      "description": "Definisi peran dan matriks kewenangan.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "label": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "label", "description"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Profil anggota perpustakaan (siswa, guru, atau pegawai).",
+      "type": "object",
+      "properties": {
+        "memberCode": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "identityNumber": { "type": "string", "maxLength": 40 },
+        "memberType": { "type": "string", "enum": ["siswa", "guru", "pegawai"] },
+        "className": { "type": "string", "maxLength": 40 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 300 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["active", "inactive", "suspended"] },
+        "maxLoanLimit": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "registeredAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberCode", "fullName", "memberType", "gender", "status", "registeredAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Kategori koleksi buku.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "createdAt", "updatedAt"]
+    },
+    "Author": {
+      "title": "Author",
+      "description": "Data penulis buku.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdAt", "updatedAt"]
+    },
+    "Publisher": {
+      "title": "Publisher",
+      "description": "Data penerbit buku.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdAt", "updatedAt"]
+    },
+    "Shelf": {
+      "title": "Shelf",
+      "description": "Lokasi rak buku fisik.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 24 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "zone": { "type": "string", "maxLength": 80 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "createdAt", "updatedAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Data bibliografi buku (terpisah dari eksemplar fisik).",
+      "type": "object",
+      "properties": {
+        "bookCode": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isbn": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "author": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "publisher": { "type": "string", "maxLength": 120 },
+        "publishYear": { "type": "number" },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "language": { "type": "string", "maxLength": 40 },
+        "pages": { "type": "number" },
+        "synopsis": { "type": "string", "maxLength": 2000 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "shelfLocation": { "type": "string", "maxLength": 64 },
+        "totalCopies": { "type": "number" },
+        "availableCopies": { "type": "number" },
+        "status": { "type": "string", "enum": ["available", "borrowed", "maintenance", "archived"] },
+        "borrowCount": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookCode", "title", "author", "categoryName", "publishYear", "totalCopies", "availableCopies", "status", "createdAt", "updatedAt"]
+    },
+    "BookCopy": {
+      "title": "BookCopy",
+      "description": "Data setiap eksemplar fisik buku.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "maxLength": 128 },
+        "copyCode": { "type": "string", "maxLength": 48 },
+        "condition": { "type": "string", "enum": ["baik", "rusak_ringan", "rusak_berat", "hilang"] },
+        "status": { "type": "string", "enum": ["available", "borrowed", "reserved", "maintenance"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "copyCode", "condition", "status", "createdAt", "updatedAt"]
+    },
+    "Ebook": {
+      "title": "Ebook",
+      "description": "Koleksi buku digital (e-book) dengan kontrol akses.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "author": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "categoryName": { "type": "string", "maxLength": 80 },
+        "publishYear": { "type": "number" },
+        "pages": { "type": "number" },
+        "description": { "type": "string", "maxLength": 1500 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "fileUrl": { "type": "string", "maxLength": 500 },
+        "accessLevel": { "type": "string", "enum": ["public", "member", "restricted"] },
+        "isPublished": { "type": "boolean" },
+        "readCount": { "type": "number" },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "author", "categoryName", "accessLevel", "isPublished", "createdAt", "updatedAt"]
+    },
+    "Loan": {
+      "title": "Loan",
+      "description": "Transaksi peminjaman buku.",
+      "type": "object",
+      "properties": {
+        "loanCode": { "type": "string", "maxLength": 48, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberUserId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "bookId": { "type": "string", "maxLength": 128 },
+        "bookTitle": { "type": "string", "maxLength": 180 },
+        "copyCode": { "type": "string", "maxLength": 48 },
+        "officerUid": { "type": "string", "maxLength": 128 },
+        "loanDate": { "type": "string", "format": "date-time" },
+        "dueDate": { "type": "string", "format": "date-time" },
+        "returnDate": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["borrowed", "returned", "overdue"] },
+        "fineAmount": { "type": "number" },
+        "conditionOnReturn": { "type": "string", "maxLength": 64 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["loanCode", "memberId", "memberName", "bookId", "bookTitle", "status", "loanDate", "dueDate", "createdAt", "updatedAt"]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Antrean reservasi buku.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "maxLength": 128 },
+        "bookTitle": { "type": "string", "maxLength": 180 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "cancelled", "fulfilled"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "bookTitle", "userId", "memberName", "status", "createdAt", "updatedAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Daftar buku favorit anggota.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "bookId": { "type": "string", "maxLength": 128 },
+        "bookTitle": { "type": "string", "maxLength": 180 },
+        "author": { "type": "string", "maxLength": 120 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "bookId", "bookTitle", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Ulasan dan rating buku dari anggota.",
+      "type": "object",
+      "properties": {
+        "bookId": { "type": "string", "maxLength": 128 },
+        "bookTitle": { "type": "string", "maxLength": 180 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookId", "userId", "authorName", "rating", "comment", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Pusat notifikasi pengguna dan pengumuman perpustakaan.",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 140 },
+        "message": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["loan", "return", "due_reminder", "overdue", "reservation", "new_book", "announcement"] },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "title", "message", "type", "isRead", "createdAt"]
+    },
+    "Setting": {
+      "title": "Setting",
+      "description": "Pengaturan operasional perpustakaan.",
+      "type": "object",
+      "properties": {
+        "schoolName": { "type": "string", "maxLength": 160 },
+        "libraryName": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "loanDurationDays": { "type": "number" },
+        "maxBooksPerMember": { "type": "number" },
+        "finePerDay": { "type": "number" },
+        "openHours": { "type": "string", "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["libraryName", "loanDurationDays", "maxBooksPerMember", "finePerDay"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Log audit aktivitas penting petugas dan admin.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 120 },
+        "target": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "action", "target", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Akun pengguna dan role RBAC." },
+    "/roles/{roleId}": { "schema": { "$ref": "#/entities/Role" }, "description": "Definisi role sistem." },
+    "/members/{memberId}": { "schema": { "$ref": "#/entities/Member" }, "description": "Data anggota perpustakaan." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Kategori buku." },
+    "/authors/{authorId}": { "schema": { "$ref": "#/entities/Author" }, "description": "Data penulis." },
+    "/publishers/{publisherId}": { "schema": { "$ref": "#/entities/Publisher" }, "description": "Data penerbit." },
+    "/shelves/{shelfId}": { "schema": { "$ref": "#/entities/Shelf" }, "description": "Data lokasi rak." },
+    "/books/{bookId}": { "schema": { "$ref": "#/entities/Book" }, "description": "Katalog bibliografi buku." },
+    "/bookCopies/{copyId}": { "schema": { "$ref": "#/entities/BookCopy" }, "description": "Eksemplar fisik buku." },
+    "/ebooks/{ebookId}": { "schema": { "$ref": "#/entities/Ebook" }, "description": "Koleksi e-book." },
+    "/loans/{loanId}": { "schema": { "$ref": "#/entities/Loan" }, "description": "Transaksi peminjaman dan pengembalian." },
+    "/reservations/{reservationId}": { "schema": { "$ref": "#/entities/Reservation" }, "description": "Antrean reservasi buku." },
+    "/favorites/{favoriteId}": { "schema": { "$ref": "#/entities/Favorite" }, "description": "Buku favorit pengguna." },
+    "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/Review" }, "description": "Ulasan buku." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Notifikasi dan pengumuman." },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/Setting" }, "description": "Pengaturan aplikasi perpustakaan." },
+    "/activityLogs/{logId}": { "schema": { "$ref": "#/entities/ActivityLog" }, "description": "Jejak audit aktivitas." }
+  }
+}
