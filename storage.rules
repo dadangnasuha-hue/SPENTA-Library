@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// Catatan: Firebase Storage Security Rules tidak dapat membaca database Firestore bernama
+// (selain "(default)"), sehingga pemeriksaan peran di sini memakai email admin terverifikasi.
+// Tambahkan email Admin Perpustakaan lain jika diperlukan, atau gunakan custom claims Auth.
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny untuk semua jalur lain
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isVerified() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && 'email' in request.auth.token
+        && request.auth.token.email is string;
+    }
+
+    function isAdminUploader() {
+      return isVerified() && request.auth.token.email.lower() in [
+        'dadangnasuha99@guru.smp.belajar.id',
+        'dadangnasuha@gmail.com'
+      ];
+    }
+
+    // Sampul buku dan e-book (maks. 2 MB, JPG/PNG/WebP)
+    match /covers/{folder}/{fileName} {
+      allow read: if folder in ['books', 'ebooks'];
+      allow create, update: if folder in ['books', 'ebooks']
+        && isAdminUploader()
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow delete: if folder in ['books', 'ebooks'] && isAdminUploader();
+    }
+
+    // File PDF e-book (maks. 15 MB, hanya PDF)
+    match /ebooks/{fileName} {
+      allow read: if isVerified();
+      allow create, update: if isAdminUploader()
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+      allow delete: if isAdminUploader();
+    }
+  }
+}
