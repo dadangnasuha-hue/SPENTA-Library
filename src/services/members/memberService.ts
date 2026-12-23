@@ -10,6 +10,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import type { AccountStatus, MemberRecord, UserInviteRecord, UserProfile, UserRole } from '../../types/library';
 import { generateSafeId, sanitizeCode } from '../../utils/format';
@@ -88,6 +89,75 @@ export async function createMember(input: MemberInput): Promise<string> {
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `members/${id}`);
   }
+}
+
+export async function bulkCreateMembers(
+  inputs: MemberInput[],
+  existingCodes: Set<string>
+): Promise<{ created: number; skipped: number }> {
+  if (inputs.length === 0) return { created: 0, skipped: 0 };
+
+  const normalizedExisting = new Set(Array.from(existingCodes).map((c) => sanitizeCode(c)));
+  const seen = new Set<string>();
+  const toCreate: (MemberInput & { memberCode: string })[] = [];
+  let skipped = 0;
+
+  for (const input of inputs) {
+    const code = sanitizeCode(input.memberCode);
+    const fullName = input.fullName.trim().slice(0, 120);
+    if (code.length < 3 || fullName.length < 2 || normalizedExisting.has(code) || seen.has(code)) {
+      skipped++;
+      continue;
+    }
+    seen.add(code);
+    toCreate.push({
+      ...input,
+      memberCode: code,
+      fullName,
+    });
+  }
+
+  if (toCreate.length === 0) return { created: 0, skipped };
+
+  const CHUNK_SIZE = 400;
+  let created = 0;
+  for (let i = 0; i < toCreate.length; i += CHUNK_SIZE) {
+    const chunk = toCreate.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const item of chunk) {
+      const id = generateSafeId('MBR');
+      const maxLoan = Math.min(20, Math.max(1, Math.floor(Number(item.maxLoanLimit || 3))));
+      batch.set(doc(db, 'members', id), {
+        memberCode: item.memberCode,
+        userId: (item.userId || '').trim().slice(0, 128),
+        fullName: item.fullName,
+        identityNumber: (item.identityNumber || '').trim().slice(0, 40),
+        memberType: item.memberType,
+        className: (item.className || '').trim().slice(0, 40),
+        gender: item.gender,
+        email: (item.email || '').trim().slice(0, 180),
+        phone: (item.phone || '').trim().slice(0, 30),
+        address: (item.address || '').trim().slice(0, 300),
+        photoURL: '',
+        status: item.status,
+        maxLoanLimit: maxLoan,
+        isDemo: false,
+        registeredAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      created += chunk.length;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'members');
+    }
+  }
+
+  if (created > 0) {
+    await logActivity('Import data anggota', `${created} anggota ditambahkan (${skipped} dilewati)`);
+  }
+  return { created, skipped };
 }
 
 export async function updateMember(id: string, input: Partial<MemberInput>): Promise<void> {

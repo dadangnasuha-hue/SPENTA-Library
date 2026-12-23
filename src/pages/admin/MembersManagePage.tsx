@@ -1,11 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Download, FileSpreadsheet, Pencil, Plus, QrCode, Search, Trash2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, FileUp, Pencil, Plus, QrCode, Search, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
-import { createMember, deleteMember, updateMember, updateMemberStatus, type MemberInput } from '../../services/members/memberService';
+import { bulkCreateMembers, createMember, deleteMember, updateMember, updateMemberStatus, type MemberInput } from '../../services/members/memberService';
 import type { MemberRecord } from '../../types/library';
 import { exportToCsv, exportToExcel } from '../../utils/format';
+import {
+  downloadMemberTemplateCsv,
+  downloadMemberTemplateExcel,
+  parseMemberImportFile,
+  type MemberImportParseResult,
+} from '../../utils/memberImport';
 import { Button } from '../../components/common/Button';
 import { ConfirmDialog, Dialog } from '../../components/common/Dialog';
 import { Input, Label, Select } from '../../components/common/FormControls';
@@ -42,6 +48,16 @@ export function MembersManagePage({ members, onRefresh }: MembersManagePageProps
   const [qrMember, setQrMember] = useState<MemberRecord | null>(null);
   const [form, setForm] = useState<MemberInput>(EMPTY_MEMBER);
   const [saving, setSaving] = useState(false);
+
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [parsing, setParsing] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [parseResult, setParseResult] = useState<MemberImportParseResult | null>(null);
+  const [uploadError, setUploadError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const existingCodes = useMemo(() => new Set(members.map((m) => m.memberCode)), [members]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -147,6 +163,73 @@ export function MembersManagePage({ members, onRefresh }: MembersManagePageProps
     );
   };
 
+  const resetUploadState = () => {
+    setParseResult(null);
+    setUploadError('');
+    setIsDragging(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const openUploadModal = () => {
+    resetUploadState();
+    setUploadOpen(true);
+  };
+
+  const handleFileSelected = async (file?: File | null) => {
+    if (!file) return;
+    setParsing(true);
+    setUploadError('');
+    setParseResult(null);
+    try {
+      const result = await parseMemberImportFile(file, existingCodes);
+      setParseResult(result);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Gagal membaca file.');
+    } finally {
+      setParsing(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const importSummary = useMemo(() => {
+    if (!parseResult) return { ready: 0, duplicate: 0, invalid: 0 };
+    let ready = 0;
+    let duplicate = 0;
+    let invalid = 0;
+    for (const r of parseResult.rows) {
+      if (r.status === 'ready') ready++;
+      else if (r.status === 'duplicate') duplicate++;
+      else invalid++;
+    }
+    return { ready, duplicate, invalid };
+  }, [parseResult]);
+
+  const handleConfirmImport = async () => {
+    if (!parseResult) return;
+    const readyInputs = parseResult.rows.filter((r) => r.status === 'ready').map((r) => r.data);
+    if (readyInputs.length === 0) {
+      showToast('Tidak ada baris data valid baru untuk diimpor.', 'info');
+      return;
+    }
+    setImporting(true);
+    try {
+      const { created, skipped } = await bulkCreateMembers(readyInputs, existingCodes);
+      showToast(
+        skipped > 0
+          ? `${created} anggota berhasil diimpor (${skipped} dilewati).`
+          : `${created} anggota berhasil diimpor.`,
+        'success'
+      );
+      setUploadOpen(false);
+      resetUploadState();
+      await onRefresh();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengimpor data anggota.', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <SectionHeader
@@ -161,9 +244,14 @@ export function MembersManagePage({ members, onRefresh }: MembersManagePageProps
               <Download className="h-4 w-4" /> CSV
             </Button>
             {canEdit && (
-              <Button variant="solidAccent" size="sm" onClick={openCreate}>
-                <Plus className="h-4 w-4" /> Tambah Anggota
-              </Button>
+              <>
+                <Button variant="outline" size="sm" onClick={openUploadModal}>
+                  <Upload className="h-4 w-4" /> Upload Data
+                </Button>
+                <Button variant="solidAccent" size="sm" onClick={openCreate}>
+                  <Plus className="h-4 w-4" /> Tambah Anggota
+                </Button>
+              </>
             )}
           </>
         }
@@ -367,6 +455,163 @@ export function MembersManagePage({ members, onRefresh }: MembersManagePageProps
             </Button>
           </div>
         )}
+      </Dialog>
+      <Dialog
+        open={uploadOpen}
+        onClose={() => {
+          if (importing) return;
+          setUploadOpen(false);
+          resetUploadState();
+        }}
+        title="Upload Data Anggota"
+        maxWidth="xl"
+      >
+        <div className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#E4EAF2] dark:border-[#1F2D45] bg-[#F7F9FC] dark:bg-[#0D1626] p-4">
+            <div className="text-xs text-[#42546A] dark:text-slate-300 leading-relaxed">
+              <p className="font-semibold text-[#122D52] dark:text-white">Format yang didukung: .xlsx, .csv, atau .xls (ekspor aplikasi)</p>
+              <p className="mt-0.5 text-[#64748B] dark:text-slate-400">
+                Maksimal 500 baris per unggahan (5 MB). Kolom wajib: <span className="font-medium text-[#122D52] dark:text-slate-200">Nama Lengkap</span> dan <span className="font-medium text-[#122D52] dark:text-slate-200">Kode Anggota</span> (atau NIS/NIP).
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="outline" size="sm" onClick={downloadMemberTemplateExcel}>
+                <FileSpreadsheet className="h-3.5 w-3.5" /> Template Excel
+              </Button>
+              <Button variant="outline" size="sm" onClick={downloadMemberTemplateCsv}>
+                <Download className="h-3.5 w-3.5" /> Template CSV
+              </Button>
+            </div>
+          </div>
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDragging(false);
+              void handleFileSelected(e.dataTransfer.files?.[0]);
+            }}
+            onClick={() => fileInputRef.current?.click()}
+            className={`rounded-2xl border-2 border-dashed p-8 text-center transition-colors cursor-pointer ${
+              isDragging
+                ? 'border-[#F28C28] bg-[#FFF4E5]/70 dark:bg-[#F28C28]/10'
+                : 'border-[#CBD5E1] dark:border-[#24344F] hover:border-[#235D9C] dark:hover:border-[#F28C28]/60 bg-white dark:bg-[#0D1626]'
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx,.csv,.tsv,.xls"
+              className="hidden"
+              onChange={(e) => void handleFileSelected(e.target.files?.[0])}
+            />
+            <div className="h-11 w-11 rounded-xl bg-[#FFF4E5] dark:bg-[#F28C28]/15 text-[#B85A08] dark:text-[#FDBA74] flex items-center justify-center mx-auto mb-3">
+              <FileUp className="h-5 w-5" />
+            </div>
+            <p className="text-sm font-semibold text-[#122D52] dark:text-white">
+              {parsing ? 'Membaca file...' : parseResult ? `File terpilih: ${parseResult.fileName}` : 'Klik untuk memilih file atau seret ke sini'}
+            </p>
+            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1">
+              {parseResult ? 'Klik lagi untuk mengganti file lain.' : 'Kode anggota ganda atau yang sudah terdaftar otomatis dilewati.'}
+            </p>
+          </div>
+
+          {uploadError && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] dark:border-[#C92A37]/40 bg-[#FEF2F2] dark:bg-[#C92A37]/15 px-4 py-3 text-xs text-[#991B1B] dark:text-[#FCA5A5]">
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{uploadError}</span>
+            </div>
+          )}
+
+          {parseResult && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#166534] dark:text-[#86EFAC]">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> {importSummary.ready} siap diimpor
+                  </span>
+                  <span className="text-[#B85A08] dark:text-[#FDBA74] font-medium">
+                    {importSummary.duplicate} duplikat (dilewati)
+                  </span>
+                  <span className="text-[#C92A37] dark:text-[#FCA5A5] font-medium">
+                    {importSummary.invalid} perlu diperbaiki
+                  </span>
+                </div>
+                <span className="text-[#64748B] dark:text-slate-400">
+                  Total terbaca: {parseResult.rows.length} baris
+                </span>
+              </div>
+
+              <div className="max-h-64 overflow-auto rounded-xl border border-[#E4EAF2] dark:border-[#1F2D45]">
+                <table className="w-full text-xs">
+                  <thead className="bg-[#F7F9FC] dark:bg-[#0D1626] text-[#52657C] dark:text-slate-400 sticky top-0 border-b border-[#E4EAF2] dark:border-[#1F2D45]">
+                    <tr>
+                      <th className="text-left px-3 py-2.5 font-semibold">Baris</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">Kode</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">Nama Lengkap</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">Jenis · Kelas</th>
+                      <th className="text-left px-3 py-2.5 font-semibold">Validasi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#EDF2F7] dark:divide-[#1F2D45] bg-white dark:bg-[#111A2C]">
+                    {parseResult.rows.slice(0, 100).map((row) => (
+                      <tr key={`${row.rowNumber}-${row.data.memberCode}`}>
+                        <td className="px-3 py-2 font-mono text-[#64748B]">{row.rowNumber}</td>
+                        <td className="px-3 py-2 font-mono text-[#122D52] dark:text-slate-200">{row.data.memberCode || '-'}</td>
+                        <td className="px-3 py-2 font-medium text-[#122D52] dark:text-white">{row.data.fullName || '-'}</td>
+                        <td className="px-3 py-2 capitalize text-[#42546A] dark:text-slate-300">
+                          {row.data.memberType} · {row.data.className || '-'}
+                        </td>
+                        <td className="px-3 py-2">
+                          {row.status === 'ready' ? (
+                            <span className="text-[#166534] dark:text-[#86EFAC] font-medium">Siap</span>
+                          ) : row.status === 'duplicate' ? (
+                            <span className="text-[#B85A08] dark:text-[#FDBA74]">{row.message}</span>
+                          ) : (
+                            <span className="text-[#C92A37] dark:text-[#FCA5A5]">{row.message}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {parseResult.rows.length > 100 && (
+                <p className="text-[11px] text-[#64748B] dark:text-slate-400">
+                  Menampilkan 100 baris pertama dari {parseResult.rows.length} baris. Seluruh baris valid tetap akan diimpor.
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-[#EDF2F7] dark:border-[#1F2D45]">
+            <Button
+              variant="outline"
+              disabled={importing}
+              onClick={() => {
+                setUploadOpen(false);
+                resetUploadState();
+              }}
+            >
+              Batal
+            </Button>
+            <Button
+              variant="solidAccent"
+              disabled={importing || parsing || importSummary.ready === 0}
+              onClick={handleConfirmImport}
+            >
+              {importing
+                ? 'Mengimpor...'
+                : importSummary.ready > 0
+                  ? `Impor ${importSummary.ready} Anggota`
+                  : 'Impor Data'}
+            </Button>
+          </div>
+        </div>
       </Dialog>
     </div>
   );
