@@ -5,6 +5,7 @@ import { BookCoverVisual, EmptyState } from '../../components/common/Feedback';
 import { Button } from '../../components/common/Button';
 import { Input, Select } from '../../components/common/FormControls';
 import { SurfaceCard } from '../../components/common/Surface';
+import { cn } from '../../utils/cn';
 
 interface CatalogPageProps {
   books: BookRecord[];
@@ -53,20 +54,22 @@ export function CatalogPage({
   const paginated = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-7">
       <div>
-        <h1 className="text-3xl font-bold text-[#122D52] dark:text-white tracking-tight">Katalog Buku</h1>
-        <p className="text-sm text-[#64748B] dark:text-slate-400 mt-1.5">
+        <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#0E2342] dark:text-white tracking-tight">
+          Katalog Buku
+        </h1>
+        <p className="text-sm text-[#5B6E87] dark:text-slate-400 mt-1.5">
           Cari berdasarkan judul, penulis, kode buku, atau ISBN. Menampilkan{' '}
-          <span className="font-mono font-semibold text-[#122D52] dark:text-[#FDBA74] tabular-nums">{filtered.length}</span> judul.
+          <span className="font-mono font-semibold text-[#2563EB] dark:text-[#FDBA74] tabular-nums">{filtered.length}</span> judul.
         </p>
       </div>
 
       {/* Filters */}
-      <SurfaceCard className="p-4 sm:p-5">
+      <SurfaceCard className="p-4 sm:p-5 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-5 relative">
-            <Search className="h-4 w-4 text-[#8A98AC] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-[#7B8EA8] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <Input
               value={query}
               onChange={(e) => {
@@ -112,6 +115,43 @@ export function CatalogPage({
             </Select>
           </div>
         </div>
+
+        {/* Scrollable Quick Category Menu Rail */}
+        {categories.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto rail-scroll pb-1 pt-1 border-t border-[#EAF0F8] dark:border-[#1B2C47]">
+            <button
+              onClick={() => {
+                setCategory('');
+                setPage(1);
+              }}
+              className={cn(
+                'px-3.5 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer',
+                category === ''
+                  ? 'bg-[#0E2342] text-white dark:bg-[#F28C28] dark:text-[#071120] font-semibold'
+                  : 'bg-[#F0F5FC] dark:bg-[#111E35] text-[#42546A] dark:text-slate-300 hover:bg-[#E4ECF7] dark:hover:bg-[#182B4A] font-medium'
+              )}
+            >
+              Semua Kategori
+            </button>
+            {categories.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => {
+                  setCategory(c.name);
+                  setPage(1);
+                }}
+                className={cn(
+                  'px-3.5 py-1.5 rounded-xl text-xs whitespace-nowrap shrink-0 snap-start transition-colors cursor-pointer',
+                  category === c.name
+                    ? 'bg-[#0E2342] text-white dark:bg-[#F28C28] dark:text-[#071120] font-semibold'
+                    : 'bg-[#F0F5FC] dark:bg-[#111E35] text-[#42546A] dark:text-slate-300 hover:bg-[#E4ECF7] dark:hover:bg-[#182B4A] font-medium'
+                )}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+        )}
       </SurfaceCard>
 
       {/* Results */}
@@ -140,9 +180,9 @@ export function CatalogPage({
             <button
               key={book.id}
               onClick={() => onSelectBook(book)}
-              className="group text-left rounded-2xl border border-[#E4EAF2] dark:border-[#1F2D45] bg-white dark:bg-[#111A2C] p-3.5 shadow-[0_1px_2px_rgba(18,45,82,0.04)] hover:border-[#F28C28]/60 hover:shadow-[0_14px_30px_-16px_rgba(18,45,82,0.18)] transition-all duration-150 flex flex-col cursor-pointer"
+              className="group text-left rounded-2xl border border-[#DCE5F2] dark:border-[#1B2C47] bg-white/95 dark:bg-[#0D172A]/90 p-3.5 shadow-[0_2px_10px_-4px_rgba(14,35,66,0.06)] hover:border-[#2563EB]/55 dark:hover:border-[#F28C28]/55 hover:shadow-[0_20px_38px_-18px_rgba(14,35,66,0.22)] card-lift flex flex-col cursor-pointer"
             >
-              <div className="aspect-[3/4] w-full rounded-xl overflow-hidden bg-[#F1F5F9] dark:bg-[#162238]">
+              <div className="aspect-[3/4] w-full rounded-xl overflow-hidden bg-[#EEF3FA] dark:bg-[#13223C]">
                 <BookCoverVisual
                   src={book.coverUrl}
                   title={book.title}
@@ -150,16 +190,16 @@ export function CatalogPage({
                   className="transition-transform duration-300 group-hover:scale-[1.03]"
                 />
               </div>
-              <p className="mt-3.5 text-xs text-[#64748B] dark:text-slate-400 truncate">
+              <p className="mt-3.5 text-xs text-[#5B6E87] dark:text-slate-400 truncate">
                 {book.categoryName} · {book.publishYear}
                 {book.isDemo ? ' · DEMO' : ''}
               </p>
-              <h3 className="mt-1 text-sm font-semibold text-[#122D52] dark:text-white group-hover:text-[#235D9C] dark:group-hover:text-[#FDBA74] line-clamp-2 leading-snug transition-colors">
+              <h3 className="mt-1 font-display text-[15px] font-semibold text-[#0E2342] dark:text-white group-hover:text-[#2563EB] dark:group-hover:text-[#FDBA74] line-clamp-2 leading-snug transition-colors">
                 {book.title}
               </h3>
               <p className="mt-0.5 text-xs text-[#52657C] dark:text-slate-400 truncate">{book.author}</p>
-              <div className="mt-auto pt-3.5 flex items-center justify-between text-xs border-t border-[#EDF2F7] dark:border-[#1F2D45]">
-                <span className={`font-semibold tabular-nums ${book.availableCopies > 0 ? 'text-[#12805C] dark:text-[#4ade80]' : 'text-[#C92A37]'}`}>
+              <div className="mt-auto pt-3.5 flex items-center justify-between text-xs border-t border-[#EAF0F8] dark:border-[#1B2C47]">
+                <span className={`font-semibold tabular-nums ${book.availableCopies > 0 ? 'text-[#0F766E] dark:text-[#5EEAD4]' : 'text-[#C92A37]'}`}>
                   {book.availableCopies > 0 ? `Tersedia (${book.availableCopies})` : 'Habis'}
                 </span>
                 <span className="font-semibold text-[#B85A08] dark:text-[#FDBA74]">Detail</span>
@@ -174,7 +214,7 @@ export function CatalogPage({
           <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
             Sebelumnya
           </Button>
-          <span className="px-2 text-xs font-mono tabular-nums text-[#64748B] dark:text-slate-300">
+          <span className="px-2 text-xs font-mono tabular-nums text-[#5B6E87] dark:text-slate-300">
             Halaman {page} / {totalPages}
           </span>
           <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>

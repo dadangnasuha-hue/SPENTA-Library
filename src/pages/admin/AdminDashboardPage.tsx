@@ -46,7 +46,7 @@ interface AdminDashboardPageProps {
   onNavigate: (route: AdminRoute) => void;
 }
 
-const CHART_COLORS = ['#122D52', '#235D9C', '#F28C28', '#12805C', '#8A98AC'];
+const CHART_COLORS = ['#2563EB', '#0E2342', '#F28C28', '#0F766E', '#7B8EA8'];
 
 export function AdminDashboardPage({
   books,
@@ -196,17 +196,17 @@ export function AdminDashboardPage({
       {/* KPI Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
         {kpiCards.map((k) => (
-          <SurfaceCard key={k.label} className="p-5 sm:p-6">
+          <SurfaceCard key={k.label} className="p-5 sm:p-6 card-lift hover:border-[#2563EB]/45 dark:hover:border-[#F28C28]/45">
             <div className="flex items-center justify-between gap-3">
-              <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">{k.label}</p>
-              <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${k.iconBg}`}>
+              <p className="text-xs font-medium text-[#5B6E87] dark:text-slate-400">{k.label}</p>
+              <div className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${k.iconBg}`}>
                 {k.icon}
               </div>
             </div>
-            <p className="text-3xl font-bold text-[#122D52] dark:text-white tracking-tight mt-3 tabular-nums">
+            <p className="font-display text-3xl font-bold text-[#0E2342] dark:text-white tracking-tight mt-3 tabular-nums">
               {k.value}
             </p>
-            <p className="text-xs text-[#64748B] dark:text-slate-400 mt-1.5 tabular-nums">{k.sub}</p>
+            <p className="text-xs text-[#5B6E87] dark:text-slate-400 mt-1.5 tabular-nums">{k.sub}</p>
           </SurfaceCard>
         ))}
       </div>
@@ -235,7 +235,7 @@ export function AdminDashboardPage({
                       fontSize: 12,
                     }}
                   />
-                  <Bar dataKey="pinjam" fill="#122D52" radius={[6, 6, 0, 0]} maxBarSize={44} />
+                  <Bar dataKey="pinjam" fill="#2563EB" radius={[8, 8, 0, 0]} maxBarSize={44} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

@@ -31,8 +31,10 @@ export function EbooksPage({ ebooks, onOpenEbook, onRequireLogin }: EbooksPagePr
     <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-10 sm:py-12 space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-[#122D52] dark:text-white tracking-tight">Koleksi E-Book Digital</h1>
-          <p className="text-sm text-[#64748B] dark:text-slate-400 mt-1.5">
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-[#0E2342] dark:text-white tracking-tight">
+            Koleksi E-Book Digital
+          </h1>
+          <p className="text-sm text-[#5B6E87] dark:text-slate-400 mt-1.5">
             Akses buku digital sesuai hak akses publik, anggota, atau staf perpustakaan.
           </p>
         </div>
@@ -46,7 +48,7 @@ export function EbooksPage({ ebooks, onOpenEbook, onRequireLogin }: EbooksPagePr
 
       <SurfaceCard className="p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
         <div className="relative flex-1 max-w-md">
-          <Search className="h-4 w-4 text-[#8A98AC] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="h-4 w-4 text-[#7B8EA8] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -54,7 +56,7 @@ export function EbooksPage({ ebooks, onOpenEbook, onRequireLogin }: EbooksPagePr
             className="pl-10"
           />
         </div>
-        <div className="flex items-center gap-1 p-1 bg-[#F1F5F9] dark:bg-[#0D1626] rounded-lg self-start border border-[#E4EAF2] dark:border-[#1F2D45]">
+        <div className="flex items-center gap-1 p-1 bg-[#F0F5FC] dark:bg-[#091224] rounded-xl self-start overflow-x-auto max-w-full no-scrollbar border border-[#DCE5F2] dark:border-[#1B2C47]">
           {([
             { id: 'all', label: 'Semua' },
             { id: 'public', label: 'Publik' },
@@ -63,10 +65,10 @@ export function EbooksPage({ ebooks, onOpenEbook, onRequireLogin }: EbooksPagePr
             <button
               key={tab.id}
               onClick={() => setFilterAccess(tab.id)}
-              className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap cursor-pointer ${
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 filterAccess === tab.id
-                  ? 'bg-white dark:bg-[#18253D] text-[#122D52] dark:text-white shadow-sm font-semibold'
-                  : 'text-[#64748B] dark:text-slate-400 hover:text-[#122D52] dark:hover:text-white'
+                  ? 'bg-white dark:bg-[#162847] text-[#0E2342] dark:text-white shadow-sm font-semibold'
+                  : 'text-[#5B6E87] dark:text-slate-400 hover:text-[#0E2342] dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -84,8 +86,11 @@ export function EbooksPage({ ebooks, onOpenEbook, onRequireLogin }: EbooksPagePr
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filtered.map((eb) => (
-            <SurfaceCard key={eb.id} className="p-4 flex gap-4 hover:border-[#F28C28]/60 transition-colors">
-              <div className="w-24 shrink-0 aspect-[3/4] rounded-xl overflow-hidden bg-[#F1F5F9] dark:bg-[#162238]">
+            <SurfaceCard
+              key={eb.id}
+              className="p-4 flex gap-4 hover:border-[#2563EB]/55 dark:hover:border-[#F28C28]/55 card-lift"
+            >
+              <div className="w-24 shrink-0 aspect-[3/4] rounded-xl overflow-hidden bg-[#EEF3FA] dark:bg-[#13223C]">
                 <BookCoverVisual src={eb.coverUrl} title={eb.title} author={eb.author} />
               </div>
               <div className="min-w-0 flex-1 flex flex-col">
@@ -93,15 +98,15 @@ export function EbooksPage({ ebooks, onOpenEbook, onRequireLogin }: EbooksPagePr
                   {eb.accessLevel === 'public' ? 'Publik' : eb.accessLevel === 'member' ? 'Anggota' : 'Terbatas'} · {eb.categoryName}
                   {eb.isDemo ? ' · DEMO' : ''}
                 </p>
-                <h3 className="text-[15px] font-semibold text-[#122D52] dark:text-white mt-1 line-clamp-2 leading-snug">
+                <h3 className="font-display text-[16px] font-semibold text-[#0E2342] dark:text-white mt-1 line-clamp-2 leading-snug">
                   {eb.title}
                 </h3>
                 <p className="text-xs text-[#52657C] dark:text-slate-400 mt-0.5 truncate">{eb.author}</p>
-                <p className="text-xs text-[#64748B] dark:text-slate-400 mt-2 line-clamp-2 flex-1 leading-relaxed">
+                <p className="text-xs text-[#5B6E87] dark:text-slate-400 mt-2 line-clamp-2 flex-1 leading-relaxed">
                   {eb.description}
                 </p>
-                <div className="mt-3.5 pt-3 border-t border-[#EDF2F7] dark:border-[#1F2D45] flex items-center justify-between">
-                  <span className="text-xs font-mono text-[#8A98AC] tabular-nums">{eb.readCount || 0} dibaca</span>
+                <div className="mt-3.5 pt-3 border-t border-[#EAF0F8] dark:border-[#1B2C47] flex items-center justify-between">
+                  <span className="text-xs font-mono text-[#7B8EA8] tabular-nums">{eb.readCount || 0} dibaca</span>
                   <Button size="sm" onClick={() => onOpenEbook(eb)}>
                     Baca Online
                   </Button>
