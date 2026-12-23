@@ -11,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import type {
   BookRecord,
@@ -103,6 +104,86 @@ export async function createBook(input: BookInput): Promise<string> {
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `books/${id}`);
   }
+}
+
+export async function bulkCreateBooks(
+  inputs: BookInput[],
+  existingCodes: Set<string>
+): Promise<{ created: number; skipped: number }> {
+  if (inputs.length === 0) return { created: 0, skipped: 0 };
+
+  const normalizedExisting = new Set(Array.from(existingCodes).map((c) => sanitizeCode(c)));
+  const seen = new Set<string>();
+  const toCreate: (BookInput & { bookCode: string; title: string; author: string })[] = [];
+  let skipped = 0;
+
+  for (const input of inputs) {
+    const code = sanitizeCode(input.bookCode).slice(0, 40);
+    const title = input.title.trim().slice(0, 180);
+    const author = input.author.trim().slice(0, 120);
+    if (
+      code.length < 2 ||
+      title.length < 2 ||
+      author.length < 2 ||
+      normalizedExisting.has(code) ||
+      seen.has(code)
+    ) {
+      skipped++;
+      continue;
+    }
+    seen.add(code);
+    toCreate.push({ ...input, bookCode: code, title, author });
+  }
+
+  if (toCreate.length === 0) return { created: 0, skipped };
+
+  const CHUNK_SIZE = 400;
+  let created = 0;
+  for (let i = 0; i < toCreate.length; i += CHUNK_SIZE) {
+    const chunk = toCreate.slice(i, i + CHUNK_SIZE);
+    const batch = writeBatch(db);
+    for (const item of chunk) {
+      const id = generateSafeId('BK');
+      const total = Math.min(10000, Math.max(0, Math.floor(Number(item.totalCopies || 0))));
+      const avail = Math.min(total, Math.max(0, Math.floor(Number(item.availableCopies ?? total))));
+      const publishYear = Math.min(2100, Math.max(1800, Math.floor(Number(item.publishYear || new Date().getFullYear()))));
+      const pages = item.pages ? Math.min(10000, Math.max(1, Math.floor(Number(item.pages)))) : 100;
+      batch.set(doc(db, 'books', id), {
+        bookCode: item.bookCode,
+        isbn: (item.isbn || '').trim().slice(0, 32),
+        title: item.title,
+        author: item.author,
+        publisher: (item.publisher || '').trim().slice(0, 120),
+        publishYear,
+        categoryId: (item.categoryId || '').slice(0, 64),
+        categoryName: (item.categoryName || 'Umum').trim().slice(0, 80) || 'Umum',
+        language: (item.language || 'Indonesia').trim().slice(0, 40) || 'Indonesia',
+        pages,
+        synopsis: (item.synopsis || '').trim().slice(0, 2000),
+        coverUrl: sanitizeSafeUrl(item.coverUrl),
+        shelfLocation: (item.shelfLocation || '').trim().slice(0, 64),
+        totalCopies: total,
+        availableCopies: avail,
+        status: avail > 0 ? item.status : item.status === 'available' ? 'borrowed' : item.status,
+        borrowCount: 0,
+        isFeatured: Boolean(item.isFeatured),
+        isDemo: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      created += chunk.length;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'books');
+    }
+  }
+
+  if (created > 0) {
+    await logActivity('Import data buku', `${created} buku ditambahkan (${skipped} dilewati)`);
+  }
+  return { created, skipped };
 }
 
 export async function updateBook(id: string, input: Partial<BookInput>): Promise<void> {
