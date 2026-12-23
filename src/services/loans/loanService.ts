@@ -5,12 +5,14 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import { DEFAULT_SETTINGS } from '../../constants/library';
 import type {
@@ -230,26 +232,80 @@ export async function fetchReservations(scope: 'staff' | 'member', userId?: stri
   }
 }
 
-export async function createReservation(book: BookRecord, userId: string, memberName: string): Promise<string> {
-  // Prevent duplicate active pending reservation by the same user for the same book
-  const existing = await getDocs(
-    query(collection(db, 'reservations'), where('userId', '==', userId), limit(50))
+export function subscribeReservations(
+  scope: 'staff' | 'member',
+  userId: string | undefined,
+  onData: (rows: ReservationRecord[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const q =
+    scope === 'staff'
+      ? query(collection(db, 'reservations'), limit(100))
+      : query(collection(db, 'reservations'), where('userId', '==', userId || ''), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<ReservationRecord, 'id'>) }))
+        .sort((a, b) => (toDate(b.createdAt)?.getTime() || 0) - (toDate(a.createdAt)?.getTime() || 0));
+      onData(rows);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        console.error('Reservation listener error:', error);
+      }
+    }
   );
-  const alreadyPending = existing.docs.some((d) => {
-    const r = d.data() as ReservationRecord;
-    return r.bookId === book.id && r.status === 'pending';
-  });
-  if (alreadyPending) {
-    throw new Error('Anda sudah memiliki antrean reservasi yang menunggu untuk buku ini.');
+}
+
+export async function createReservation(book: BookRecord, userId: string, memberName: string): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('BUSINESS:Sesi login berakhir. Silakan masuk kembali dengan akun Google.');
   }
+  if (!currentUser.emailVerified) {
+    throw new Error('BUSINESS:Email akun Google Anda belum terverifikasi sehingga reservasi tidak dapat disimpan.');
+  }
+  if (currentUser.uid !== userId) {
+    throw new Error('BUSINESS:Identitas akun tidak sesuai. Silakan muat ulang halaman lalu coba lagi.');
+  }
+
+  // Ensure Firebase Auth ID token is fresh before Firestore security rules run
+  await currentUser.getIdToken();
+
+  // Prevent duplicate active pending reservation by the same user for the same book
+  try {
+    const existing = await getDocs(
+      query(collection(db, 'reservations'), where('userId', '==', currentUser.uid), limit(50))
+    );
+    const alreadyPending = existing.docs.some((d) => {
+      const r = d.data() as ReservationRecord;
+      return r.bookId === book.id && r.status === 'pending';
+    });
+    if (alreadyPending) {
+      throw new Error('BUSINESS:Anda sudah memiliki antrean reservasi yang menunggu untuk buku ini.');
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('BUSINESS:')) {
+      throw new Error(error.message.replace('BUSINESS:', ''));
+    }
+    handleFirestoreError(error, OperationType.LIST, 'reservations');
+  }
+
+  const safeTitle = (book.title || '').trim().slice(0, 180) || 'Buku';
+  const safeMemberName = (memberName || currentUser.displayName || currentUser.email || 'Anggota SPENTA')
+    .trim()
+    .slice(0, 120);
 
   const id = generateSafeId('RSV');
   try {
     await setDoc(doc(db, 'reservations', id), {
       bookId: book.id,
-      bookTitle: book.title.slice(0, 180),
-      userId,
-      memberName: memberName.slice(0, 120),
+      bookTitle: safeTitle,
+      userId: currentUser.uid,
+      memberName: safeMemberName,
       status: 'pending',
       isDemo: false,
       createdAt: serverTimestamp(),

@@ -5,7 +5,13 @@ import { ROLE_META } from '../../constants/library';
 import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../contexts/ToastContext';
 import { fetchUserFavorites } from '../../services/books/bookService';
-import { fetchLoans, fetchNotifications, fetchReservations, markNotificationRead, updateReservationStatus } from '../../services/loans/loanService';
+import {
+  fetchLoans,
+  fetchNotifications,
+  markNotificationRead,
+  subscribeReservations,
+  updateReservationStatus,
+} from '../../services/loans/loanService';
 import type { FavoriteRecord, LoanRecord, NotificationRecord, ReservationRecord } from '../../types/library';
 import { formatDateId, formatRupiah, getLocalReadNotificationIds, markLocalNotificationRead } from '../../utils/format';
 import { Button } from '../../components/common/Button';
@@ -30,14 +36,24 @@ export function MemberProfilePage({ onLogout, onRemoveFavorite }: MemberProfileP
     if (!user) return;
     fetchLoans('member', user.uid).then(setLoans).catch(() => {});
     fetchUserFavorites(user.uid).then(setFavorites).catch(() => {});
-    fetchReservations('member', user.uid).then(setReservations).catch(() => {});
     fetchNotifications('member', user.uid)
       .then((list) => {
         const localRead = getLocalReadNotificationIds();
         setNotifications(list.map((n) => (n.recipientUid === 'all' && localRead.has(n.id) ? { ...n, isRead: true } : n)));
       })
       .catch(() => {});
-  }, [user]);
+
+    const unsubReservations = subscribeReservations(
+      'member',
+      user.uid,
+      setReservations,
+      (err) => {
+        console.error('Gagal memuat reservasi anggota:', err);
+        showToast('Gagal memuat daftar reservasi Anda. Periksa koneksi atau coba muat ulang halaman.', 'error');
+      }
+    );
+    return () => unsubReservations();
+  }, [user, showToast]);
 
   if (!user || !profile) return null;
 

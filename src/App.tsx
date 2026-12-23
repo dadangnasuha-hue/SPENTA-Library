@@ -39,6 +39,7 @@ import {
   fetchNotifications,
   fetchReservations,
   markNotificationRead,
+  subscribeReservations,
 } from './services/loans/loanService';
 import { fetchActivityLogs } from './services/firebase/activityService';
 import { getLocalReadNotificationIds, markLocalNotificationRead } from './utils/format';
@@ -117,40 +118,41 @@ function SpentaApp() {
 
   const loadStaffData = useCallback(async () => {
     if (!user || !isStaff) return;
-    try {
-      const [m, l, r, rev, n, aut, pub, shf, logs] = await Promise.all([
-        fetchMembers(),
-        fetchLoans('staff'),
-        fetchReservations('staff'),
-        fetchReviews(),
-        fetchNotifications('staff'),
-        fetchMasterRefs('authors'),
-        fetchMasterRefs('publishers'),
-        fetchMasterRefs('shelves'),
-        fetchActivityLogs(),
-      ]);
-      setMembers(m);
-      setLoans(l);
-      setReservations(r);
-      setReviews(rev);
-      setNotifications(n);
-      setAuthors(aut);
-      setPublishers(pub);
-      setShelves(shf);
-      setActivityLogs(logs);
+    const tasks = [
+      { key: 'members', run: () => fetchMembers().then(setMembers) },
+      { key: 'loans', run: () => fetchLoans('staff').then(setLoans) },
+      { key: 'reservations', run: () => fetchReservations('staff').then(setReservations) },
+      { key: 'reviews', run: () => fetchReviews().then(setReviews) },
+      { key: 'notifications', run: () => fetchNotifications('staff').then(setNotifications) },
+      { key: 'authors', run: () => fetchMasterRefs('authors').then(setAuthors) },
+      { key: 'publishers', run: () => fetchMasterRefs('publishers').then(setPublishers) },
+      { key: 'shelves', run: () => fetchMasterRefs('shelves').then(setShelves) },
+      { key: 'activityLogs', run: () => fetchActivityLogs().then(setActivityLogs) },
+    ];
 
-      if (profile?.role === 'super_admin') {
-        const [usersList, invitesList] = await Promise.all([
-          fetchAllUsers(),
-          fetchUserInvites(),
-        ]);
-        setAllUsers(usersList);
-        setUserInvites(invitesList);
-      }
-    } catch (err) {
-      console.error('Gagal memuat data admin:', err);
+    if (profile?.role === 'super_admin') {
+      tasks.push(
+        { key: 'users', run: () => fetchAllUsers().then(setAllUsers) },
+        { key: 'userInvites', run: () => fetchUserInvites().then(setUserInvites) }
+      );
     }
-  }, [user, isStaff, profile?.role]);
+
+    const results = await Promise.allSettled(tasks.map((t) => t.run()));
+    const failedKeys = results
+      .map((res, idx) => (res.status === 'rejected' ? tasks[idx].key : null))
+      .filter((k): k is string => Boolean(k));
+
+    if (failedKeys.length > 0) {
+      results.forEach((res, idx) => {
+        if (res.status === 'rejected') {
+          console.error(`Gagal memuat data admin (${tasks[idx].key}):`, res.reason);
+        }
+      });
+      if (failedKeys.includes('reservations')) {
+        showToast('Gagal memuat antrean reservasi. Periksa izin Firestore atau coba muat ulang.', 'error');
+      }
+    }
+  }, [user, isStaff, profile?.role, showToast]);
 
   const refreshAll = useCallback(async () => {
     await loadPublicData();
@@ -190,6 +192,20 @@ function SpentaApp() {
     }
     void loadStaffData();
   }, [authReady, user, isStaff, loadStaffData]);
+
+  // Real-time sync for incoming student reservations in admin workspace
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !isStaff) return;
+    const unsubscribe = subscribeReservations(
+      'staff',
+      user.uid,
+      (list) => setReservations(list),
+      (err) => {
+        console.error('Gagal sinkronisasi real-time reservasi:', err);
+      }
+    );
+    return () => unsubscribe();
+  }, [authReady, user, isStaff]);
 
   const handleSearchFromHome = (q: string) => {
     setCatalogQuery(q);
@@ -332,7 +348,7 @@ function SpentaApp() {
     : [];
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F9FC] dark:bg-[#0A111F] text-[#1E2D40] dark:text-[#E6ECF5]">
+    <div className="min-h-screen flex flex-col bg-[#F4F7FC] dark:bg-[#060E1C] text-[#142338] dark:text-[#E8EEF7]">
       <PublicHeader
         route={publicRoute}
         onNavigate={(r) => {

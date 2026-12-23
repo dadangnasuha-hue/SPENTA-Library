@@ -45,18 +45,43 @@ export function BookDetailModal({
 
   if (!book) return null;
 
+  const formatReservationError = (err: unknown): string => {
+    const raw = err instanceof Error ? err.message : String(err || '');
+    if (raw.startsWith('BUSINESS:')) return raw.replace('BUSINESS:', '');
+    if (raw.includes('sudah memiliki antrean reservasi')) return raw;
+    try {
+      const parsed = JSON.parse(raw) as { error?: string; operationType?: string; path?: string };
+      if (parsed.error && /permission/i.test(parsed.error)) {
+        return `Izin database ditolak saat menyimpan reservasi (${parsed.operationType || 'write'}: ${parsed.path || 'reservations'}). Pastikan Firestore Rules terbaru sudah dipublikasikan di proyek Firebase.`;
+      }
+      if (parsed.error && /quota/i.test(parsed.error)) {
+        return 'Kuota harian database sedang penuh. Silakan coba lagi besok.';
+      }
+    } catch {
+      // Not JSON formatted
+    }
+    if (/permission/i.test(raw)) {
+      return 'Izin database ditolak saat menyimpan reservasi. Pastikan akun Google sudah masuk dan Firestore Rules terbaru sudah aktif.';
+    }
+    return raw || 'Gagal membuat reservasi.';
+  };
+
   const handleReserve = async () => {
-    if (!user || !profile) {
+    if (!user) {
       onClose();
       onRequireLogin();
+      return;
+    }
+    if (!profile) {
+      showToast('Profil akun belum selesai dimuat. Muat ulang halaman atau keluar lalu masuk kembali.', 'error');
       return;
     }
     setReserving(true);
     try {
       await createReservation(book, user.uid, profile.displayName);
-      showToast(`Reservasi "${book.title}" berhasil dikirim ke petugas.`, 'success');
+      showToast(`Reservasi "${book.title}" berhasil dikirim! Pantau statusnya di Profil Saya → Reservasi.`, 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal membuat reservasi.', 'error');
+      showToast(formatReservationError(err), 'error');
     } finally {
       setReserving(false);
     }

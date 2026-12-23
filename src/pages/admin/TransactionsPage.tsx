@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Printer, RotateCcw, Search, X } from 'lucide-react';
+import { Check, Printer, RefreshCw, RotateCcw, Search, X } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
 import {
   createLoanTransaction,
@@ -121,11 +121,39 @@ export function TransactionsPage({
   };
 
   if (mode === 'reservations') {
+    const statusLabel: Record<ReservationRecord['status'], string> = {
+      pending: 'Menunggu',
+      approved: 'Disetujui',
+      cancelled: 'Dibatalkan',
+      fulfilled: 'Selesai',
+    };
+    const statusClass: Record<ReservationRecord['status'], string> = {
+      pending: 'text-[#B85A08] dark:text-[#FDBA74]',
+      approved: 'text-[#2563EB] dark:text-[#93C5FD]',
+      cancelled: 'text-[#C92A37] dark:text-rose-400',
+      fulfilled: 'text-[#0F766E] dark:text-[#5EEAD4]',
+    };
     return (
       <div className="space-y-6">
         <SectionHeader
           title="Antrean Reservasi Buku"
-          description="Setujui atau batalkan permintaan pemesanan buku dari anggota."
+          description="Setujui atau batalkan permintaan pemesanan buku dari anggota (tersinkron otomatis)."
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                try {
+                  await onRefresh();
+                  showToast('Daftar reservasi diperbarui.', 'info');
+                } catch {
+                  showToast('Gagal memuat ulang daftar reservasi.', 'error');
+                }
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Muat Ulang
+            </Button>
+          }
         />
         <TableShell>
           <table className="w-full text-sm">
@@ -147,7 +175,7 @@ export function TransactionsPage({
                     <td className="px-5 py-3.5 font-semibold text-[#122D52] dark:text-white">{r.bookTitle}</td>
                     <td className="px-5 py-3.5 text-xs">{r.memberName}</td>
                     <td className="px-5 py-3.5 text-xs tabular-nums">{formatDateId(r.createdAt)}</td>
-                    <td className="px-5 py-3.5 text-xs capitalize font-medium">{r.status}</td>
+                    <td className={`px-5 py-3.5 text-xs font-semibold ${statusClass[r.status]}`}>{statusLabel[r.status]}</td>
                     <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-1">
                       {r.status === 'pending' && (
                         <>
