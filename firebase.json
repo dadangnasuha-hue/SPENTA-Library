@@ -1,6 +1,6 @@
 {
   "firestore": {
-    "database": "ai-studio-remixspentalibra-4f442e5e-7fe5-4b9f-bbd2-23608ed43d29",
+    "database": "(default)",
     "rules": "firestore.rules"
   },
   "storage": {

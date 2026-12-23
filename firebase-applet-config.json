@@ -1,12 +1,12 @@
 {
-  "projectId": "gen-lang-client-0629774579",
-  "appId": "1:531715315310:web:2591538ad691978084b87f",
-  "apiKey": "AIzaSyAIS1MXYcg-pKzzaw9Uuv_0z63IWvtrmb8",
-  "authDomain": "gen-lang-client-0629774579.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-remixspentalibra-4f442e5e-7fe5-4b9f-bbd2-23608ed43d29",
-  "storageBucket": "gen-lang-client-0629774579.firebasestorage.app",
-  "messagingSenderId": "531715315310",
-  "measurementId": "",
-  "oAuthClientId": "531715315310-mj9ar6p9j2s7tto8flh9f0bh67slt0e4.apps.googleusercontent.com",
+  "projectId": "spenta-library",
+  "appId": "1:718510055277:web:bc50228c0d11883b0c8464",
+  "apiKey": "AIzaSyD2fRMeWHUURx5FNauH419Yk8XF0D-K9Bc",
+  "authDomain": "spenta-library.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "spenta-library.firebasestorage.app",
+  "messagingSenderId": "718510055277",
+  "measurementId": "G-7HZZDC7244",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }
