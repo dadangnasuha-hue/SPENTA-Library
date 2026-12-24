@@ -21,7 +21,7 @@ import type {
   MasterRefRecord,
   ReviewRecord,
 } from '../../types/library';
-import { generateSafeId, isSafeUrl, sanitizeCode, sanitizeSafeUrl } from '../../utils/format';
+import { generateSafeId, isSafeUrl, normalizeCoverUrl, sanitizeCode, sanitizeSafeUrl } from '../../utils/format';
 import { logActivity } from '../firebase/activityService';
 import { db } from '../firebase/config';
 import { OperationType, handleFirestoreError } from '../firebase/errorHandler';
@@ -88,7 +88,7 @@ export async function createBook(input: BookInput): Promise<string> {
       language: (input.language || 'Indonesia').slice(0, 40),
       pages: input.pages ? Math.max(1, Number(input.pages)) : 100,
       synopsis: (input.synopsis || '').trim().slice(0, 2000),
-      coverUrl: sanitizeSafeUrl(input.coverUrl),
+      coverUrl: normalizeCoverUrl(input.coverUrl),
       shelfLocation: (input.shelfLocation || '').trim().slice(0, 64),
       totalCopies: total,
       availableCopies: avail,
@@ -160,7 +160,7 @@ export async function bulkCreateBooks(
         language: (item.language || 'Indonesia').trim().slice(0, 40) || 'Indonesia',
         pages,
         synopsis: (item.synopsis || '').trim().slice(0, 2000),
-        coverUrl: sanitizeSafeUrl(item.coverUrl),
+        coverUrl: normalizeCoverUrl(item.coverUrl),
         shelfLocation: (item.shelfLocation || '').trim().slice(0, 64),
         totalCopies: total,
         availableCopies: avail,
@@ -222,7 +222,7 @@ export async function updateBook(id: string, input: Partial<BookInput>): Promise
   if (input.language !== undefined) payload.language = input.language.trim().slice(0, 40);
   if (input.pages !== undefined) payload.pages = Math.max(1, Number(input.pages));
   if (input.synopsis !== undefined) payload.synopsis = input.synopsis.trim().slice(0, 2000);
-  if (input.coverUrl !== undefined) payload.coverUrl = sanitizeSafeUrl(input.coverUrl);
+  if (input.coverUrl !== undefined) payload.coverUrl = normalizeCoverUrl(input.coverUrl);
   if (input.shelfLocation !== undefined) payload.shelfLocation = input.shelfLocation.trim().slice(0, 64);
 
   const nextTotal =
@@ -398,7 +398,7 @@ export async function createEbook(input: EbookInput): Promise<string> {
       publishYear: Math.min(2100, Math.max(1800, Number(input.publishYear || new Date().getFullYear()))),
       pages: Math.max(1, Number(input.pages || 24)),
       description: (input.description || '').trim().slice(0, 1500),
-      coverUrl: sanitizeSafeUrl(input.coverUrl),
+      coverUrl: normalizeCoverUrl(input.coverUrl),
       fileUrl: sanitizeSafeUrl(input.fileUrl),
       accessLevel: input.accessLevel,
       isPublished: input.isPublished,
@@ -457,7 +457,7 @@ export async function toggleFavorite(userId: string, book: BookRecord, existingF
       bookId: book.id,
       bookTitle: book.title.slice(0, 180),
       author: book.author.slice(0, 120),
-      coverUrl: (book.coverUrl || '').slice(0, 500),
+      coverUrl: normalizeCoverUrl(book.coverUrl).slice(0, 500),
       createdAt: serverTimestamp(),
     });
     return id;

@@ -60,7 +60,7 @@ export function sanitizeCode(raw: string): string {
 
 export function isSafeUrl(raw?: string): boolean {
   if (!raw) return true;
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/^\[+|\]+$/g, '').trim();
   if (!trimmed) return true;
   if (trimmed.startsWith('/src/assets/')) return true;
   try {
@@ -72,9 +72,44 @@ export function isSafeUrl(raw?: string): boolean {
 }
 
 export function sanitizeSafeUrl(raw?: string): string {
-  const trimmed = (raw || '').trim().slice(0, 500);
+  const trimmed = (raw || '').trim().replace(/^\[+|\]+$/g, '').trim().slice(0, 500);
   if (!trimmed) return '';
   return isSafeUrl(trimmed) ? trimmed : '';
+}
+
+export function extractGoogleDriveFileId(raw?: string): string | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/^\[+|\]+$/g, '').trim();
+  const patterns = [
+    /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]{10,})/i,
+    /drive\.google\.com\/open\?(?:.*&)?id=([a-zA-Z0-9_-]{10,})/i,
+    /drive\.google\.com\/uc\?(?:.*&)?id=([a-zA-Z0-9_-]{10,})/i,
+    /drive\.google\.com\/thumbnail\?(?:.*&)?id=([a-zA-Z0-9_-]{10,})/i,
+    /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/i,
+  ];
+  for (const re of patterns) {
+    const m = cleaned.match(re);
+    if (m?.[1]) return m[1];
+  }
+  return null;
+}
+
+export function getImageCandidates(raw?: string): string[] {
+  const cleaned = sanitizeSafeUrl(raw);
+  if (!cleaned) return [];
+  const driveId = extractGoogleDriveFileId(cleaned);
+  if (driveId) {
+    return [
+      `https://lh3.googleusercontent.com/d/${driveId}=w800`,
+      `https://drive.google.com/thumbnail?id=${driveId}&sz=w800`,
+    ];
+  }
+  return [cleaned];
+}
+
+export function normalizeCoverUrl(raw?: string): string {
+  const candidates = getImageCandidates(raw);
+  return candidates[0] || '';
 }
 
 function neutralizeFormula(val: string | number): string {

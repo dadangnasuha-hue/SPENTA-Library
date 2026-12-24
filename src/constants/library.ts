@@ -24,7 +24,7 @@ export const MEDIA_ASSETS = {
 export const DEFAULT_SETTINGS: LibrarySettings = {
   schoolName: 'SMP Negeri 3 Kota Cirebon',
   libraryName: 'SPENTA LIBRARY DIGITAL',
-  tagline: 'One Library, Unlimited Knowledge',
+  tagline: 'Explore Knowledge, Create the Future.',
   loanDurationDays: 7,
   maxBooksPerMember: 3,
   finePerDay: 500,

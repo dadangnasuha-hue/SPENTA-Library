@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { getImageCandidates } from '../../utils/format';
 
 interface BookCoverVisualProps {
   src?: string;
@@ -10,15 +11,23 @@ interface BookCoverVisualProps {
 }
 
 export function BookCoverVisual({ src, title, author, className }: BookCoverVisualProps) {
-  const [failed, setFailed] = useState(false);
+  const candidates = useMemo(() => getImageCandidates(src), [src]);
+  const [attemptIdx, setAttemptIdx] = useState(0);
 
-  if (src && !failed) {
+  useEffect(() => {
+    setAttemptIdx(0);
+  }, [src]);
+
+  const currentSrc = candidates[attemptIdx];
+
+  if (currentSrc) {
     return (
       <img
-        src={src}
+        src={currentSrc}
         alt={`Sampul buku ${title}`}
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        loading="lazy"
+        onError={() => setAttemptIdx((prev) => prev + 1)}
         className={cn('w-full h-full object-cover', className)}
       />
     );
@@ -27,7 +36,7 @@ export function BookCoverVisual({ src, title, author, className }: BookCoverVisu
   return (
     <div
       className={cn(
-        'w-full h-full flex flex-col justify-between p-4 bg-gradient-to-br from-[#122D52] via-[#1b3f70] to-[#235D9C] text-white',
+        'w-full h-full flex flex-col justify-between p-4 bg-gradient-to-br from-[#0E2342] via-[#163663] to-[#2563EB] text-white',
         className
       )}
     >

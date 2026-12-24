@@ -1,7 +1,7 @@
 import { readSheet } from 'read-excel-file/browser';
 import type { BookInput } from '../services/books/bookService';
 import type { CategoryRecord } from '../types/library';
-import { exportToCsv, exportToExcel, sanitizeCode, sanitizeSafeUrl } from './format';
+import { exportToCsv, exportToExcel, normalizeCoverUrl, sanitizeCode } from './format';
 
 export interface ParsedBookRow {
   rowNumber: number;
@@ -313,7 +313,7 @@ export async function parseBookImportFile(
       language: (rawMap.language || 'Indonesia').trim().slice(0, 40),
       pages,
       synopsis: (rawMap.synopsis || '').trim().slice(0, 2000),
-      coverUrl: sanitizeSafeUrl(rawMap.coverUrl),
+      coverUrl: normalizeCoverUrl(rawMap.coverUrl),
       shelfLocation: (rawMap.shelfLocation || '').trim().slice(0, 64),
       totalCopies,
       availableCopies,

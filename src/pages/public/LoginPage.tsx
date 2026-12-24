@@ -135,7 +135,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#060E1C]/94 via-[#060E1C]/35 to-transparent flex flex-col justify-end p-8 sm:p-10 text-white">
-              <p className="font-display text-2xl font-bold leading-snug">One Library, Unlimited Knowledge</p>
+              <p className="font-display text-2xl font-bold leading-snug">Explore Knowledge, Create the Future.</p>
               <p className="text-sm text-white/80 mt-1">Perpustakaan SMP Negeri 3 Kota Cirebon</p>
             </div>
           </div>
