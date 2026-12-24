@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://spenta-library.netlify.app/sitemap.xml
